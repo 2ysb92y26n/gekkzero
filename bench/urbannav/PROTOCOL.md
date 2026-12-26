@@ -61,3 +61,8 @@ Made after opening the files and before the first run of the engine on them.
    difference is subtracted. Turn rates of phone and truth then correlate at 0.999 without a lag.
 5. **The truth is not good to 5 cm in the tunnel.** Its quality flag is 6 there: inertial only, smoothed
    from both ends. The dataset gives no accuracy for that part. Errors of a few metres mean nothing.
+
+Made after the first run, without changing any other result:
+
+6. The Huawei receiver leaves the geoid height out, which stopped the converter. The value of the other
+   receivers (-1.6 m) is used instead.

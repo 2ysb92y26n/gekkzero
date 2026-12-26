@@ -14,6 +14,8 @@ DAY = calendar.timegm((2021, 5, 18, 0, 0, 0))
 # First and last epoch of the truth, UTC.
 START, END = 1621322428, 1621322828
 UERE_M = 5.0
+# What the other receivers of the drive give for the geoid here; one of them leaves it out.
+GEOID_M = -1.6
 
 
 def mono_ns(utc_s):
@@ -112,7 +114,7 @@ def read_fixes(path, speed_acc):
                 "utc_ns": round(t * 1e9),
                 "lat_deg": degrees(gga[2], gga[3]),
                 "lon_deg": degrees(gga[4], gga[5]),
-                "alt_ellipsoid_m": float(gga[9]) + float(gga[11]),
+                "alt_ellipsoid_m": float(gga[9]) + float(gga[11] or GEOID_M),
                 "h_acc_m": h_acc,
                 "v_acc_m": v_acc,
                 "vel_enu_mps": velocity,
