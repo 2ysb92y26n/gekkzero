@@ -272,6 +272,8 @@ impl GekkZeroEngine {
         }
     }
 
+    /// On while the vehicle is carried (ferry, car train), or if it does not move the way it points
+    /// (drone, boat).
     pub fn set_transit_ambiguity(&mut self, active: bool) {
         if active {
             self.context_flags |= context_flags::TRANSIT_AMBIGUITY;
