@@ -9,6 +9,8 @@ pub mod baro;
 pub mod calib;
 pub mod engine;
 mod history;
+mod proof;
+mod pull;
 pub mod reorder;
 pub mod rest;
 

@@ -59,6 +59,8 @@ pub struct AccusedTrack {
     contradicted_ns: Option<u64>,
     /// The signal has moved since it last jumped. One that never does cannot stop with the car.
     moved: bool,
+    /// When it last moved.
+    moved_ns: u64,
 }
 
 impl AccusedTrack {
@@ -75,6 +77,7 @@ impl AccusedTrack {
             last: None,
             contradicted_ns: None,
             moved: false,
+            moved_ns: 0,
         }
     }
 
@@ -87,7 +90,13 @@ impl AccusedTrack {
         self.last = Some(fix);
         let [stop, go] = Self::STOP_AND_GO;
         self.moved = !jumped && self.moved || fix.speed.is_some_and(|speed| speed > go);
+        if fix.speed.is_some_and(|speed| speed > go) {
+            self.moved_ns = fix.mono_ns;
+        }
+        // A phone that was steady while the signal moved does not stop with it.
+        let steady_ns = (fix.steady_s * 1e9) as u64;
         let stops_with_car = self.moved
+            && steady_ns <= fix.mono_ns.saturating_sub(self.moved_ns)
             && fix.steady_s >= Self::MIN_STOP_S
             && fix.speed.is_some_and(|speed| speed <= stop);
         if contradicted && !jumped {

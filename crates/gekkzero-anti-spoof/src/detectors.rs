@@ -396,6 +396,7 @@ impl LayerState {
     ///
     /// `fix_enu` is the position at `fix.mono_ns`; `vel_enu` with its 1σ (east, north) and the
     /// statistics are those at the filter's epoch, which is later if the fix was delivered late.
+    /// `is_pulling` tells that the signal runs away from a filter that has not followed it.
     /// `fading` tells how much less accurate than of late the signal is, at least 1.
     #[allow(clippy::too_many_arguments)]
     pub fn eval_gnss_fix(
@@ -408,6 +409,7 @@ impl LayerState {
         pos_nis: f64,
         vel_nis: Option<f64>,
         shadow_vel: Option<(Vec3, [f64; 2])>,
+        is_pulling: bool,
         is_stationary_zupt: bool,
         ctx_flags: u16,
         baro_vert_z_score: Option<f64>,
@@ -518,6 +520,11 @@ impl LayerState {
                     l4_trip = true;
                 }
             }
+        }
+
+        if is_pulling {
+            ev.fault_reasons |= fault_reasons::SHADOW_CUSUM_RAMP;
+            l4_trip = true;
         }
 
         // Layer 5: Physical cross-checks
@@ -634,6 +641,7 @@ mod tests {
             0.0,
             Some(vel_nis),
             Some((Vec3::ZERO, [1.0; 2])),
+            false,
             false,
             0,
             None,
