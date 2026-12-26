@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth, and their results. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
+- `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives.
 - `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
 - `FejEskf::level_by` levels a phone anew.
 
@@ -15,7 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `EskfConfig::gyro_noise_std` is `0.0005` by default instead of `0.008`.
 - A missing speed accuracy counts as `0.2` times the accuracy of the position, at least `0.5 m/s`, instead of as `2 m/s`.
 - A standstill is noticed about 2.5 s after the car stopped, before within 1 to 2 s.
-- A false signal that is pulled away and also feigns a growing weakness is noticed later: at `3 m/s` after about 22 s, before after 7 s. At `2 m/s` it no longer raises an alarm, but stays in `DegradedMultipath`.
+- A false signal that is pulled away and also feigns a growing weakness is noticed later: at `3 m/s` after about 22 s, before after 7 s. At `2 m/s` it is noticed after about 25 s.
+- After an outage or an attack during which dead reckoning got too uncertain to judge a position, the position of GNSS is used at once, but reported as `RecoveryAcquisition` with the radius from before. It counts as proven when the signal moves like the phone, when dead reckoning confirms it, after three `OSNMA` passes, or after 5 minutes, and after an attack 30 minutes. A phone that is carried about but not driven therefore stays longer in `RecoveryAcquisition`.
+- The engine runs a second filter without GNSS, so an IMU sample costs about 1.8 times as much and `GekkZeroEngine` is about 7 kB larger.
+- **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameter `is_pulling`.
 - All benchmark digests have changed.
 
 ### Fixed
@@ -25,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - One pothole passed for a hand on the phone, and the mounting was forgotten.
 - Motion samples that the host stamps on arrival made a rattling phone seem to turn.
 - The heading drifted in tunnels, for the filter trusted the gyro too little, and a mounting that was not known at the entry was never found inside.
+- A pull at 2 m/s took the filter along, which then blamed its own tilt. A second filter that sees no GNSS now shows it after 25 s, and the engine goes back to where that filter is.
+- A false position that had been refused was accepted once dead reckoning had become uncertain enough, and shown as `Nominal` with a small radius.
+- A signal that drove off gently while the phone stood was followed, if the phone had not been driven yet.
+- An accusation was cleared by a stop of the signal although the phone had been steady all along.
 - False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
 
 ## [0.2.0] - 2026-12-26
