@@ -3,6 +3,11 @@
 All notable changes to **GekkZero** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project intends to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) starting at `1.0.0`.
 
+## [Unreleased]
+
+### Fixed
+- After a restart (`continuity_break`) fixes are no longer compared with the last position before it. A wrong first position 1,000 km away kept the genuine signal in `ConfirmedSpoof` for 49 minutes. Now it is 5 to 22 minutes, depending on how long the wrong position lasted.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

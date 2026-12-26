@@ -219,6 +219,11 @@ impl LayerState {
         self.prev_fix_enu = to_new_frame(self.prev_fix_enu);
     }
 
+    /// Dead reckoning starts anew somewhere else, so the last fix no longer tells where the vehicle was.
+    pub fn forget_fix(&mut self) {
+        self.has_prev_fix = false;
+    }
+
     /// Decay spoof posterior slightly during clean denied/tunnel outages.
     pub fn decay_outage(&mut self, dt_s: f64) {
         let alpha = (dt_s * 0.1).clamp(0.0, 0.2);
