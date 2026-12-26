@@ -3,6 +3,30 @@
 All notable changes to **GekkZero** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project intends to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) starting at `1.0.0`.
 
+## [Unreleased]
+
+### Added
+- `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
+- `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
+- `FejEskf::level_by` levels a phone anew.
+
+### Changed
+- **Breaking (Rust):** `FejEskf::update_nhc` takes every IMU sample with its duration, and returns `None` unless the averaged constraint was applied. `LayerState::eval_gnss_fix` has the new parameter `fading`.
+- `EskfConfig::gyro_noise_std` is `0.0005` by default instead of `0.008`.
+- A missing speed accuracy counts as `0.2` times the accuracy of the position, at least `0.5 m/s`, instead of as `2 m/s`.
+- A standstill is noticed about 2.5 s after the car stopped, before within 1 to 2 s.
+- A false signal that is pulled away and also feigns a growing weakness is noticed later: at `3 m/s` after about 22 s, before after 7 s. At `2 m/s` it no longer raises an alarm, but stays in `DegradedMultipath`.
+- All benchmark digests have changed.
+
+### Fixed
+- At each instant the motion constraint took a car that rocks on its springs for a slower one, so the speed could fade in long tunnels. It is now averaged over 2 s.
+- A car that creeps in a queue passed for a standing one, which spoiled the gyro bias and the heading.
+- A fix before the first motion sample laid the phone flat, whichever way it was mounted.
+- One pothole passed for a hand on the phone, and the mounting was forgotten.
+- Motion samples that the host stamps on arrival made a rattling phone seem to turn.
+- The heading drifted in tunnels, for the filter trusted the gyro too little, and a mounting that was not known at the entry was never found inside.
+- False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

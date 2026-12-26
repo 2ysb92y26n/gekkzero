@@ -174,7 +174,13 @@ fn required_s(m: &HorizontalMotion) -> f64 {
     let (max_speed, required) = if m.speed_std <= 0.5 {
         (0.4, 0.7)
     } else if m.speed_std <= 1.5 {
-        ((2.0 * m.speed_std).min(1.5), 3.0)
+        // Unless the filter suspects a rest itself, the car may just creep.
+        let required = if m.speed <= 0.4 {
+            0.7 + 2.3 * (m.speed_std - 0.5)
+        } else {
+            3.0
+        };
+        ((2.0 * m.speed_std).min(1.5), required)
     } else if m.speed_std <= 5.0 {
         (3.0, 8.0)
     } else {

@@ -175,6 +175,8 @@ pub struct LayerState {
     agc_init: [bool; 4],
     // Layer 2: Urban synthetic-low RAIM counter
     low_raim_streak: u16,
+    // Layer 3: the last velocity was refused
+    vel_refused: bool,
     // Layer 4: AR(1)-whitened velocity CUSUM (shadow vs GNSS)
     pub vel_cusum_x: TwoSidedCusum,
     pub vel_cusum_y: TwoSidedCusum,
@@ -198,6 +200,7 @@ impl LayerState {
             agc_baseline_db: [0.0; 4],
             agc_init: [false; 4],
             low_raim_streak: 0,
+            vel_refused: false,
             vel_cusum_x: TwoSidedCusum::new(cfg.cusum_k, cfg.cusum_h, cfg.cusum_ar1_rho),
             vel_cusum_y: TwoSidedCusum::new(cfg.cusum_k, cfg.cusum_h, cfg.cusum_ar1_rho),
             vel_residual: ResidualMean::new(),
@@ -393,6 +396,7 @@ impl LayerState {
     ///
     /// `fix_enu` is the position at `fix.mono_ns`; `vel_enu` with its 1σ (east, north) and the
     /// statistics are those at the filter's epoch, which is later if the fix was delivered late.
+    /// `fading` tells how much less accurate than of late the signal is, at least 1.
     #[allow(clippy::too_many_arguments)]
     pub fn eval_gnss_fix(
         &mut self,
@@ -400,6 +404,7 @@ impl LayerState {
         fix_enu: Vec3,
         vel_enu: Vec3,
         vel_std: [f64; 2],
+        fading: f64,
         pos_nis: f64,
         vel_nis: Option<f64>,
         shadow_vel: Option<(Vec3, [f64; 2])>,
@@ -479,8 +484,14 @@ impl LayerState {
             l3_trip = true;
         }
         if let Some(vn) = vel_nis {
-            let hard_v = chi2_threshold(3, Chi2Alpha::P1e5);
-            if vn > hard_v {
+            // After a refused velocity the next one has to do better than just pass.
+            let alpha = if self.vel_refused {
+                Chi2Alpha::P1e3
+            } else {
+                Chi2Alpha::P1e5
+            };
+            self.vel_refused = vn > chi2_threshold(3, alpha);
+            if self.vel_refused {
                 ev.fault_reasons |= fault_reasons::NIS_VEL_GATE;
                 l3_trip = true;
             }
@@ -502,7 +513,7 @@ impl LayerState {
                 } else {
                     self.cfg.cusum_h
                 };
-                if self.vel_cusum_x.stat().max(self.vel_cusum_y.stat()) > limit {
+                if self.vel_cusum_x.stat().max(self.vel_cusum_y.stat()) > fading * limit {
                     ev.fault_reasons |= fault_reasons::SHADOW_CUSUM_RAMP;
                     l4_trip = true;
                 }
@@ -593,5 +604,68 @@ mod tests {
         assert_eq!(region, RfRegion::BroadbandJamming);
         assert_eq!(classify_rf_2d(-0.5, 0.0, 2.0), RfRegion::Nominal);
         assert_eq!(classify_rf_2d(0.0, -6.0, 4.0), RfRegion::UrbanBlockage);
+    }
+
+    /// Feed the fix of second `s`, whose velocity is `excess` σ away from the shadow's and deviates from
+    /// the filter's by `vel_nis`. Returns the reasons to doubt it.
+    fn judge(layers: &mut LayerState, s: u64, excess: f64, vel_nis: f64, fading: f64) -> u64 {
+        let fix = GnssFix {
+            mono_ns: s * 1_000_000_000,
+            utc_ns: 0,
+            lat_deg: 25.0,
+            lon_deg: 55.0,
+            alt_ellipsoid_m: 0.0,
+            h_acc_m: 3.0,
+            v_acc_m: 5.0,
+            vel_enu_mps: [0.0; 3],
+            speed_acc_mps: 0.5,
+            has_velocity: true,
+            is_mock_or_simulated: false,
+            is_accessory_gnss: false,
+            ext_time_delta_s: f32::NAN,
+        };
+        let mut ev = DetectorEvidence::default();
+        layers.eval_gnss_fix(
+            &fix,
+            Vec3::ZERO,
+            Vec3::new(excess, 0.0, 0.0),
+            [1.0; 2],
+            fading,
+            0.0,
+            Some(vel_nis),
+            Some((Vec3::ZERO, [1.0; 2])),
+            false,
+            0,
+            None,
+            None,
+            false,
+            false,
+            false,
+            false,
+            &mut ev,
+        );
+        ev.fault_reasons
+    }
+
+    #[test]
+    fn a_velocity_that_is_barely_possible_does_not_end_a_doubt() {
+        let mut layers = LayerState::new(AntiSpoofConfig::default());
+        let doubted = [20.0, 30.0, 20.0, 24.0, 10.0, 20.0].map(|vel_nis| {
+            judge(&mut layers, 1, 0.0, vel_nis, 1.0) & fault_reasons::NIS_VEL_GATE != 0
+        });
+        assert_eq!(doubted, [false, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_fading_signal_is_judged_with_more_patience() {
+        let patience = |fading| {
+            let mut layers = LayerState::new(AntiSpoofConfig::default());
+            (0..60).find(|s| {
+                judge(&mut layers, *s, 2.0, 0.0, fading) & fault_reasons::SHADOW_CUSUM_RAMP != 0
+            })
+        };
+        let [steady, fading] = [1.0, 3.0].map(|fading| patience(fading).expect("noticed"));
+        assert!(steady < 12, "{steady}");
+        assert!((2 * steady..4 * steady).contains(&fading), "{fading}");
     }
 }

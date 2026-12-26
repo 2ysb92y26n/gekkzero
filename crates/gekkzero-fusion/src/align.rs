@@ -3,27 +3,30 @@
 //! Gravity levels a phone but says nothing about its heading. Integrated in a level frame, the
 //! accelerometer yields the velocity change `u`; GNSS measures the same change in ENU:
 //!
-//! `V(t) = V₀ + Rz(ψ) u(t) + b t`
+//! `V(t) = V₀ + Rz(ψ) u(t) + b t + ½ c t²`
 //!
-//! with `ψ` the unknown heading of the level frame and `b` what an imperfect levelling adds. A
-//! receiver that smooths its velocity reports `V` as it was `τ` ago, `V - τ Rz(ψ) du/dt`. All this
-//! is linear in `(cos ψ, sin ψ, V₀, b, τ cos ψ, τ sin ψ)`, so a small Kalman filter finds the
-//! heading without a first guess, whatever way the phone lies. That `cos² ψ + sin² ψ` must come out
-//! as 1 is a check for free, and tells `b` from an even acceleration.
+//! with `ψ` the unknown heading of the level frame, `b` what an imperfect levelling adds, and `c` how a
+//! gyro bias makes that grow. A receiver that smooths its velocity reports `V` as it was `τ` ago,
+//! `V - τ Rz(ψ) du/dt`. All this is linear in `(cos ψ, sin ψ, V₀, b, c, τ cos ψ, τ sin ψ)`, so a small
+//! Kalman filter finds the heading without a first guess, whatever way the phone lies. That
+//! `cos² ψ + sin² ψ` must come out as 1 is a check for free, and tells `b` from an even acceleration.
 
-use gekkzero_core::math::{Mat3, Vec3};
+use gekkzero_core::math::{G_STD, Mat3, Vec3};
 
 use crate::history::Gain;
 
-const DIM: usize = 8;
+const DIM: usize = 10;
 const COS: usize = 0;
 const SIN: usize = 1;
 const VEL: usize = 2;
 const BIAS: usize = 4;
-const LAG: usize = 6;
+const RAMP: usize = 6;
+const LAG: usize = 8;
 
 /// Change of the levelling error, m/s² per √s, as an accelerometer bias turns with the car.
 const BIAS_RW: f64 = 0.05;
+/// Change of the ramp per √s, relative to its size, as the axes of the gyro turn with the car.
+const RAMP_RW: f64 = 0.1;
 /// Accelerometer noise and timing jitter, m/s per √s.
 const VEL_RW: f64 = 0.1;
 /// Delay of a smoothed velocity, s (1σ).
@@ -34,9 +37,21 @@ const MIN_FIXES: u16 = 4;
 /// Good enough for the filter to take over (rad, 1σ).
 const MAX_YAW_STD: f64 = 0.25;
 
+/// How well the frame of a [`Gain`] is known (1σ).
+#[derive(Clone, Copy, Debug)]
+pub struct FrameStd {
+    /// Horizontal acceleration that a levelling error feigns, m/s².
+    pub accel: f64,
+    /// How fast the frame may be tilting, rad/s.
+    pub tilt_rate: f64,
+    /// How fast it may be turning about Up, rad/s.
+    pub turn_rate: f64,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct HeadingAligner {
-    /// `cos ψ, sin ψ`, velocity (ENU), levelling error (m/s²) and delay times `cos ψ, sin ψ`
+    /// `cos ψ, sin ψ`, velocity (ENU), levelling error (m/s²), its growth (m/s³) and delay times
+    /// `cos ψ, sin ψ`
     x: [f64; DIM],
     p: [[f64; DIM]; DIM],
     last: Option<Gain>,
@@ -73,26 +88,25 @@ impl HeadingAligner {
 
     /// Feed a GNSS velocity with its 1σ, what the accelerometer had gained at that instant, and the
     /// acceleration it felt in the second before.
-    /// `accel_std` tells how well the phone is levelled, `turn_std` how fast (rad/s) the frame of
-    /// `gain` may be turning.
     pub fn observe(
         &mut self,
         velocity: Vec3,
         std: f64,
         gain: &Gain,
         accel: Vec3,
-        accel_std: f64,
-        turn_std: f64,
+        frame: &FrameStd,
     ) {
         let r = std * std;
         let z = [velocity.x, velocity.y];
         let Some(last) = self.last.replace(*gain) else {
-            self.x = [0.0, 0.0, z[0], z[1], 0.0, 0.0, 0.0, 0.0];
+            self.x = [0.0; DIM];
+            self.x[VEL..BIAS].copy_from_slice(&z);
             self.p = [[0.0; DIM]; DIM];
-            let (bias, lag) = (accel_std * accel_std, LAG_STD * LAG_STD);
-            let var = [1.0, 1.0, r, r, bias, bias, lag, lag];
-            for (i, v) in var.into_iter().enumerate() {
-                self.p[i][i] = v;
+            let ramp = G_STD * frame.tilt_rate;
+            let std = [1.0, std, frame.accel, ramp, LAG_STD];
+            for (k, std) in std.into_iter().enumerate() {
+                self.p[2 * k][2 * k] = std * std;
+                self.p[2 * k + 1][2 * k + 1] = std * std;
             }
             self.fixes = 1;
             return;
@@ -101,7 +115,7 @@ impl HeadingAligner {
         if dt <= 0.0 {
             return;
         }
-        self.predict(gain.velocity - last.velocity, dt, turn_std);
+        self.predict(gain.velocity - last.velocity, dt, frame);
         let lag = [[-accel.x, accel.y], [-accel.y, -accel.x]];
         for (axis, z) in z.into_iter().enumerate() {
             let mut h = [0.0; DIM];
@@ -113,15 +127,18 @@ impl HeadingAligner {
         self.fixes = self.fixes.saturating_add(1);
     }
 
-    fn predict(&mut self, du: Vec3, dt: f64, turn_std: f64) {
+    fn predict(&mut self, du: Vec3, dt: f64, frame: &FrameStd) {
         let mut f = [[0.0; DIM]; DIM];
         for (i, row) in f.iter_mut().enumerate() {
             row[i] = 1.0;
         }
         (f[VEL][COS], f[VEL][SIN]) = (du.x, -du.y);
         (f[VEL + 1][COS], f[VEL + 1][SIN]) = (du.y, du.x);
-        f[VEL][BIAS] = dt;
-        f[VEL + 1][BIAS + 1] = dt;
+        for axis in 0..2 {
+            f[VEL + axis][BIAS + axis] = dt;
+            f[VEL + axis][RAMP + axis] = 0.5 * dt * dt;
+            f[BIAS + axis][RAMP + axis] = dt;
+        }
         let mut x = [0.0; DIM];
         let mut fp = [[0.0; DIM]; DIM];
         for i in 0..DIM {
@@ -139,20 +156,26 @@ impl HeadingAligner {
             }
         }
         // The frame turns steadily; as a random walk this covers 10 s of it.
-        let turn = turn_std * turn_std * 10.0;
-        let vel = VEL_RW * VEL_RW;
-        let bias = BIAS_RW * BIAS_RW;
-        for (i, q) in [turn, turn, vel, vel, bias, bias].into_iter().enumerate() {
-            self.p[i][i] += q * dt;
+        let turn = frame.turn_rate * libm::sqrt(10.0);
+        let ramp = RAMP_RW * G_STD * frame.tilt_rate;
+        for (k, rw) in [turn, VEL_RW, BIAS_RW, ramp].into_iter().enumerate() {
+            self.p[2 * k][2 * k] += rw * rw * dt;
+            self.p[2 * k + 1][2 * k + 1] += rw * rw * dt;
         }
     }
 
-    /// The frame of `gain` has been levelled anew: it now shows `change` (m/s²) more acceleration.
-    pub fn relevel(&mut self, change: [f64; 2]) {
+    /// The frame of `gain` has been levelled anew: it now shows `change` (m/s²) more acceleration, and
+    /// every second another `growth` (m/s³).
+    pub fn relevel(&mut self, change: [f64; 2], growth: [f64; 2]) {
+        self.move_to_gain(BIAS, change);
+        self.move_to_gain(RAMP, growth);
+    }
+
+    /// `Rz(ψ) change` moves from the two states at `idx` to what is felt.
+    fn move_to_gain(&mut self, idx: usize, change: [f64; 2]) {
         let [x, y] = change;
-        // `Rz(ψ) change` moves from the levelling error to what is felt.
         for (axis, by) in [[-x, y], [-y, -x]].into_iter().enumerate() {
-            let i = BIAS + axis;
+            let i = idx + axis;
             self.x[i] += by[0] * self.x[COS] + by[1] * self.x[SIN];
             for j in 0..DIM {
                 self.p[i][j] += by[0] * self.p[COS][j] + by[1] * self.p[SIN][j];
@@ -225,6 +248,22 @@ mod tests {
         tilt_std: f64,
         seconds: u64,
     ) -> HeadingAligner {
+        let frame = FrameStd {
+            accel: tilt_std,
+            tilt_rate: 0.0,
+            turn_rate: 0.002,
+        };
+        align_in(&frame, yaw, accel, |_| tilt, seconds)
+    }
+
+    /// The same with a levelling error that changes over time.
+    fn align_in(
+        frame: &FrameStd,
+        yaw: f64,
+        accel: impl Fn(u64) -> Vec3,
+        tilt: impl Fn(u64) -> Vec3,
+        seconds: u64,
+    ) -> HeadingAligner {
         let mut aligner = HeadingAligner::new();
         let (sin, cos) = (libm::sin(yaw), libm::cos(yaw));
         let mut v = Vec3::new(3.0, -7.0, 0.0);
@@ -240,10 +279,10 @@ mod tests {
                 0.15 * libm::cos(k as f64 * 1.7),
                 0.0,
             );
-            aligner.observe(v + noise, 0.5, &gain, Vec3::ZERO, tilt_std, 0.002);
+            aligner.observe(v + noise, 0.5, &gain, Vec3::ZERO, frame);
             let a = accel(k);
             v = v + a;
-            let felt = a - tilt;
+            let felt = a - tilt(k);
             gain.velocity = gain.velocity
                 + Vec3::new(
                     cos * felt.x + sin * felt.y,
@@ -284,6 +323,29 @@ mod tests {
         );
     }
 
+    /// A gyro bias tilts the frame ever more while the car waits.
+    #[test]
+    fn a_growing_levelling_error_does_not_spoil_the_heading() {
+        const GYRO_BIAS: f64 = 0.004;
+        let frame = FrameStd {
+            accel: 0.1,
+            tilt_rate: GYRO_BIAS,
+            turn_rate: 0.002,
+        };
+        let growth = Vec3::new(0.8, -0.6, 0.0).scale(GYRO_BIAS * G_STD);
+        for yaw in [-2.0, 0.5, 3.0] {
+            let pull_away = |k| {
+                let gains = (30..38).contains(&k);
+                Vec3::new(0.4, 1.4, 0.0).scale(f64::from(u8::from(gains)))
+            };
+            let tilt = |k| growth.scale(k as f64);
+            let aligner = align_in(&frame, yaw, pull_away, tilt, 40);
+            let found = aligner.solution().expect("aligned");
+            let error = gekkzero_core::math::wrap_pi(found.yaw - yaw);
+            assert!(error.abs() < 0.1, "{yaw}: {error} {found:?}");
+        }
+    }
+
     /// Without the length of the heading vector, a levelling error along an even acceleration
     /// would look like a wrong scale.
     #[test]
@@ -322,14 +384,13 @@ mod tests {
                 velocity: Vec3::new(t, 0.0, 0.0),
                 integral: Vec3::ZERO,
             };
-            aligner.observe(
-                Vec3::new(0.3 * t, 0.0, 0.0),
-                0.3,
-                &gain,
-                Vec3::ZERO,
-                0.1,
-                0.002,
-            );
+            let frame = FrameStd {
+                accel: 0.1,
+                tilt_rate: 0.0,
+                turn_rate: 0.002,
+            };
+            let velocity = Vec3::new(0.3 * t, 0.0, 0.0);
+            aligner.observe(velocity, 0.3, &gain, Vec3::ZERO, &frame);
         }
         assert!(aligner.solution().is_none(), "{aligner:?}");
     }
