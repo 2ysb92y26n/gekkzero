@@ -1,6 +1,6 @@
-//! Replays a JSONL sensor log and prints one CSV line per solution, thinned to 10 Hz.
+//! Replays JSONL sensor logs, merged by time, and prints one CSV line per solution, thinned to 10 Hz.
 //!
-//! `cargo run --release -p gekkzero-replay --example score_events -- events.jsonl > solution.csv`
+//! `cargo run --release -p gekkzero-replay --example score_events -- events.jsonl... > solution.csv`
 
 use std::io::Write;
 
@@ -11,8 +11,14 @@ use gekkzero_replay::read_events_jsonl;
 const OUTPUT_NS: u64 = 100_000_000;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::args().nth(1).ok_or("usage: score_events FILE")?;
-    let events = read_events_jsonl(path.as_ref())?;
+    let mut events = Vec::new();
+    for path in std::env::args().skip(1) {
+        events.extend(read_events_jsonl(path.as_ref())?);
+    }
+    if events.is_empty() {
+        return Err("usage: score_events FILE...".into());
+    }
+    events.sort_by_key(SensorEvent::mono_ns);
     let mut engine = GekkZeroEngine::new(EngineConfig {
         capability_tier: CapabilityTier::PvtOnly,
         has_raw_baro: false,

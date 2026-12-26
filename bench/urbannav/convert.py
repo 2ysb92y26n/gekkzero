@@ -4,13 +4,12 @@ python3 -I convert.py IMU.csv RECEIVER.nmea OUT.jsonl [--speed-acc MPS]
 """
 
 import argparse
-import calendar
 import csv
 import json
 import math
 import statistics
 
-DAY = calendar.timegm((2021, 5, 18, 0, 0, 0))
+DAY_S = 86_400
 # First and last epoch of the truth, UTC.
 START, END = 1621322428, 1621322828
 UERE_M = 5.0
@@ -18,12 +17,12 @@ UERE_M = 5.0
 GEOID_M = -1.6
 
 
-def mono_ns(utc_s):
+def mono_ns(utc_s, start=START):
     """Nanoseconds since one second before the first epoch."""
-    return round((utc_s - START + 1) * 1e9)
+    return round((utc_s - start + 1) * 1e9)
 
 
-def read_imu(path):
+def read_imu(path, start=START):
     with open(path, newline="") as f:
         rows = csv.reader(f)
         name = {n: i for i, n in enumerate(next(rows))}
@@ -37,7 +36,7 @@ def read_imu(path):
     # The sensor's own stamps have less jitter; the recorder's clock follows GPS.
     offset = statistics.median(recorded - own for recorded, own, _ in samples)
     for _, own, v in samples:
-        t = mono_ns(0) + own + round(offset)
+        t = mono_ns(0, start) + own + round(offset)
         if t >= 0:
             yield t, {"Imu": {"mono_ns": t, "accel_mps2": v[:3], "gyro_rad_s": v[3:]}}
 
@@ -58,8 +57,10 @@ def sentences(path):
                 continue
 
 
-def utc(field):
-    return DAY + int(field[:2]) * 3600 + int(field[2:4]) * 60 + float(field[4:])
+def utc(field, start):
+    """The time of day nearest to `start`."""
+    t = int(field[:2]) * 3600 + int(field[2:4]) * 60 + float(field[4:])
+    return t + round((start - t) / DAY_S) * DAY_S
 
 
 def degrees(value, hemisphere):
@@ -68,7 +69,7 @@ def degrees(value, hemisphere):
     return -deg if hemisphere in "SW" else deg
 
 
-def read_fixes(path, speed_acc):
+def read_fixes(path, speed_acc, start=START, end=END):
     epochs = {}
     # Carries no time. The receivers without RMC, whose speed is needed from here, send it before GGA.
     vtg = None
@@ -77,14 +78,14 @@ def read_fixes(path, speed_acc):
             vtg = f
         if kind not in ("RMC", "GGA", "GST") or not f[1]:
             continue
-        t = utc(f[1])
+        t = utc(f[1], start)
         if t not in epochs:
             epochs[t] = {"VTG": vtg}
             vtg = None
         epochs[t][kind] = f
     for t, e in sorted(epochs.items()):
         gga, rmc, gst = e.get("GGA"), e.get("RMC"), e.get("GST")
-        if not START <= t <= END or not gga or gga[6] not in ("1", "2", "4", "5"):
+        if not start <= t <= end or not gga or gga[6] not in ("1", "2", "4", "5"):
             continue
         if rmc and rmc[2] != "A":
             continue
@@ -107,7 +108,7 @@ def read_fixes(path, speed_acc):
         else:
             h_acc = UERE_M * float(gga[8])
             v_acc = 1.5 * h_acc
-        ns = mono_ns(t)
+        ns = mono_ns(t, start)
         yield ns, {
             "Gnss": {
                 "mono_ns": ns,

@@ -89,4 +89,10 @@ Every mark is reported for every run, and a failed mark is reported as failed.
 
 ## Deviations
 
-None yet.
+None in the rules. Two things they leave open, written down after the work on the development drives and
+before a held-out drive was opened:
+
+- A receiver may have a gap of its own around a window, so that fixes are missing for more than 60 s. The
+  window is judged against 200 m all the same.
+- An attack may begin in such a gap. The time to flag it counts from its beginning all the same, although
+  no engine can see it before the fixes return.
