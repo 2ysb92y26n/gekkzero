@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives.
 - `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
 - `FejEskf::level_by` levels a phone anew.
+- `gekkzero-graph`: `TileHeaderV2::verify_digest` checks BLAKE3 content digests (`digest_algo = 1`) over header metadata and length-framed sections, and `blake3_content_digest` computes them without allocation or `unsafe`.
 
 ### Changed
 - **Breaking (Rust):** `FejEskf::update_nhc` takes every IMU sample with its duration, and returns `None` unless the averaged constraint was applied. `LayerState::eval_gnss_fix` has the new parameter `fading`.
@@ -21,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The engine runs a second filter without GNSS, so an IMU sample costs about 1.8 times as much and `GekkZeroEngine` is about 7 kB larger.
 - **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameter `is_pulling`.
 - All benchmark digests have changed.
+- `gekkzero-graphc` writes BLAKE3 archive digests (`digest_algo = 1`) instead of the dev FNV1a-256 digest (`digest_algo = 0`). `verify_digest` still checks legacy FNV1a-256 archives.
 
 ### Fixed
 - At each instant the motion constraint took a car that rocks on its springs for a slower one, so the speed could fade in long tunnels. It is now averaged over 2 s.
