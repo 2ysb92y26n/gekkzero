@@ -70,6 +70,9 @@ const MAX_TRAIN_SPEED: f64 = 110.0;
 const MAX_TRAIN_GRADE: f64 = 0.05;
 /// Position uncertainty (m) once dead reckoning is lost.
 const LOST_STD_M: f64 = 1_000.0;
+/// How far (m, 1σ) a car may be beside the middle of its road, and above or below it. The lane it
+/// keeps to does not change from one moment to the next.
+const ROAD_STD_M: [f64; 2] = [4.5, 3.0];
 /// The same once the filter has diverged: it may be anywhere.
 const DIVERGED_STD_M: f32 = 1e6;
 /// The local tangent plane follows the vehicle once it is this far from the plane's origin.
@@ -1211,15 +1214,7 @@ impl GekkZeroEngine {
             } else {
                 chi2_threshold(3, Chi2Alpha::P1e5)
             };
-            let before = self.eskf.pos_cov_enu();
-            self.eskf
-                .update_gnss_pos(meas_enu, r_pos.scale(repeats), gate);
-            let after = self.eskf.pos_cov_enu();
-            let variances = |cov: Mat3| [cov.0[0][0] + cov.0[1][1], cov.0[2][2]];
-            for (i, fix_error) in common_error(g).into_iter().enumerate() {
-                let share = 1.0 - variances(after)[i] / variances(before)[i];
-                self.common_error[i] += share * (fix_error - self.common_error[i]);
-            }
+            self.fuse_position(meas_enu, r_pos.scale(repeats), gate, common_error(g));
         }
 
         if action.accept_gnss_vel && g.has_velocity {
@@ -1282,6 +1277,18 @@ impl GekkZeroEngine {
         }
 
         self.last_solution = self.build_solution(epoch_ns, continuity_break);
+    }
+
+    /// `shared` is the part of the error that the next such position has as well.
+    fn fuse_position(&mut self, meas_enu: Vec3, r_pos: Mat3, gate: f64, shared: [f64; 2]) {
+        let before = self.eskf.pos_cov_enu();
+        self.eskf.update_gnss_pos(meas_enu, r_pos, gate);
+        let after = self.eskf.pos_cov_enu();
+        let variances = |cov: Mat3| [cov.0[0][0] + cov.0[1][1], cov.0[2][2]];
+        for (i, error) in shared.into_iter().enumerate() {
+            let share = 1.0 - variances(after)[i] / variances(before)[i];
+            self.common_error[i] += share * (error - self.common_error[i]);
+        }
     }
 
     /// Detect pressurized aircraft cabins only from authenticated/clean fixes so spoofed
@@ -1674,9 +1681,12 @@ impl GekkZeroEngine {
 
     /// Update Tier 3 map matching and, when `cfg.has_map_graph` is enabled during a GNSS outage
     /// (`JammedDenied`), gently constrain cross-track and vertical drift to an unambiguous road.
+    /// Call it as often as you like: a constraint weighs by the time since the last one.
     pub fn apply_map_match_tile(&mut self, tile: &TileView<'_>) -> Option<MatchEstimate> {
+        let since_last_s = self.state_ns.saturating_sub(self.last_map_match_ns) as f64 * 1e-9;
         let est = self.update_map_match_tile(tile)?;
         if self.cfg.has_map_graph
+            && since_last_s > 0.0
             && self.fsm.state == IntegrityState::JammedDenied
             && !est.is_fork_ambiguous
             && est.cross_track_m.abs() <= self.map_matcher.off_graph_gate_m
@@ -1690,13 +1700,13 @@ impl GekkZeroEngine {
             let (lat, lon, alt) =
                 tile_origin.enu_to_lla(Vec3::new(est.pos_m[0], est.pos_m[1], est.pos_m[2]));
             let meas_enu = origin.lla_to_enu(lat, lon, alt);
-            // Loose along-track variance (25 m 1σ) lets IMU/wheel speed own forward progress,
-            // while tighter cross-track (4.5 m 1σ) and deck height (3 m 1σ) bound lateral/Z drift.
+            // The matched point is the projection of the present position onto the road. It says
+            // nothing about the way along it, only about the way across it and about the height.
             let c = libm::cos(est.yaw_enu_rad);
             let s = libm::sin(est.yaw_enu_rad);
-            let var_along = 25.0 * 25.0;
-            let var_cross = 4.5 * 4.5;
-            let var_z = 3.0 * 3.0;
+            let var_along = LOST_STD_M * LOST_STD_M;
+            let var_cross = ROAD_STD_M[0] * ROAD_STD_M[0];
+            let var_z = ROAD_STD_M[1] * ROAD_STD_M[1];
             let r_map = Mat3([
                 [
                     c * c * var_along + s * s * var_cross,
@@ -1710,8 +1720,13 @@ impl GekkZeroEngine {
                 ],
                 [0.0, 0.0, var_z],
             ]);
-            self.eskf
-                .update_gnss_pos(meas_enu, r_map, chi2_threshold(3, Chi2Alpha::P1e3));
+            let repeats = 1.0 / since_last_s.min(1.0);
+            self.fuse_position(
+                meas_enu,
+                r_map.scale(repeats),
+                chi2_threshold(3, Chi2Alpha::P1e3),
+                ROAD_STD_M,
+            );
         }
         Some(est)
     }
