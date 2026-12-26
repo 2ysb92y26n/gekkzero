@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Fixed
+- An aircraft is no longer taken for a car. It does not move the way it points, so the engine called the genuine signal false soon after take-off and lost the position.
 - After a restart (`continuity_break`) fixes are no longer compared with the last position before it. A wrong first position 1,000 km away kept the genuine signal in `ConfirmedSpoof` for 49 minutes. Now it is 5 to 22 minutes, depending on how long the wrong position lasted.
 
 ## [0.2.0] - 2026-12-26

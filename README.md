@@ -467,7 +467,7 @@ At 10 Hz (decimated to avoid over-tightening covariance), imposing zero lateral 
 \mathbf{H}_{\text{NHC}} = S_{yz}\Big[\underbrace{\hat{R}_{VP}\hat{R}_{NP}^\top}_{\partial/\partial\delta\mathbf{v}}, \quad  \quad \underbrace{\hat{R}_{VP}[\hat{\mathbf{v}}_P^P]_\times}_{\partial/\partial\delta\boldsymbol{\theta}}, \quad  \quad \underbrace{-[\hat{\mathbf{r}}]_\times\hat{R}_{VP}}_{\partial/\partial\delta\mathbf{b}_g}, \quad  \quad \underbrace{-\hat{R}_{VP}[\hat{\mathbf{v}}_P^P]_\times - [\hat{\mathbf{r}}]_\times\hat{R}_{VP}[\hat{\boldsymbol{\omega}}]_\times}_{\partial/\partial\delta\boldsymbol{\phi}_{VP}}\Big]
 ```
 
-Verified against central finite differences (`< 1e-6` unit test in `gekkzero-core`). Guarded by mount-invariant vertical shock gating ($`\big|\|\hat{\mathbf{f}}\| - g\big| \le 4.0\text{ m/s}^2`$) and dynamic slip/bank/brake-dip/roughness noise scaling. Off below `1.5 m/s`, above $`4\text{ m/s}^2`$ of lateral acceleration, while the phone is handled, and until heading and mounting are known.
+Verified against central finite differences (`< 1e-6` unit test in `gekkzero-core`). Guarded by mount-invariant vertical shock gating ($`\big|\|\hat{\mathbf{f}}\| - g\big| \le 4.0\text{ m/s}^2`$) and dynamic slip/bank/brake-dip/roughness noise scaling. Off below `1.5 m/s`, above $`4\text{ m/s}^2`$ of lateral acceleration, while the phone is handled, and until heading and mounting are known. Above `60 m/s` it only serves while GNSS is lost or doubted, as for a fast train in a tunnel, and never in an aircraft (faster than `110 m/s` or steeper than `5 %`).
 
 ### Virtual-Temperature Barometer & Geoid Separation
 
