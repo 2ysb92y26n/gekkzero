@@ -4,7 +4,7 @@
 
 | Version | Status |
 | --- | --- |
-| `0.1.x` (`main`) | Active development — security fixes land directly on `main` |
+| `0.2.x` (`main`) | Active development — security fixes land directly on `main` |
 
 ## Reporting a Vulnerability
 

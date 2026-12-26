@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-wasm"
-description = "Compact #![no_std] WebAssembly build of GekkZero v0.1 for browser replay demos."
+description = "Compact #![no_std] WebAssembly build of GekkZero for browser replay demos."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
