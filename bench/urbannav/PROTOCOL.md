@@ -46,4 +46,18 @@ phones, or about the GekkGo app.
 
 ## Deviations
 
-None so far.
+Made after opening the files and before the first run of the engine on them.
+
+1. **Fixes come from the receivers, not from RTKLIB.** The dataset has no ephemeris files, but it has
+   the NMEA output of each receiver, recorded live. That is what an app gets. The pass marks and the
+   primary run (Xiaomi 8 IMU with the u-blox F9P) stay. Every receiver is run with both IMUs.
+2. **Which fixes count.** Lines with a valid checksum, RMC status `A` where there is an RMC, and GGA
+   quality 1, 2, 4 or 5. Quality 6 is the receiver's own estimate, not a fix.
+3. **Accuracies.** Horizontal and vertical 1-sigma from GST where the receiver sends it, else 5 m x
+   HDOP and 1.5 times that. No receiver states a speed accuracy, so it is passed as missing. A second
+   set of runs assumes 0.5 m/s, a typical value of the Android API, to show how much that matters.
+   NMEA has no vertical speed; it is passed as 0.
+4. **Clock of the phone.** Its IMU stamps are 6.396 s ahead of the GPS-disciplined recorder. The median
+   difference is subtracted. Turn rates of phone and truth then correlate at 0.999 without a lag.
+5. **The truth is not good to 5 cm in the tunnel.** Its quality flag is 6 there: inertial only, smoothed
+   from both ends. The dataset gives no accuracy for that part. Errors of a few metres mean nothing.
