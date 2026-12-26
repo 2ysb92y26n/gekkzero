@@ -54,7 +54,7 @@ GekkZero compares each fix with what the device physically felt, and reports a p
 
 It has no user interface and no map. It sits underneath a map SDK, a fleet system or a robot and turns untrusted sensor streams into one position stream.
 
-> **Scope.** GekkZero is spoof resistant, not spoof proof. No software on a single-antenna phone can guarantee detection of a well-matched false constellation, and a slow enough deception can look like ordinary sensor error. All published results come from simulation.
+> **Scope.** GekkZero is spoof resistant, not spoof proof. No software on a single-antenna phone can guarantee detection of a well-matched false constellation, and a slow enough deception can look like ordinary sensor error. The benchmark below is simulated. On [recorded drives](#on-recorded-drives) false alarms still happen.
 
 ## Quick start
 
@@ -562,6 +562,19 @@ Reproduce locally with `cargo run --release -p gekkzero-cli -- bench --verify-de
 | `urban_app_suspended` *(no data for 10 s)* | **0.87** | 3.23 | — | — | **0** | `J/-` | 36.6 |
 
 *Bit-exact replay determinism: **PASS** · Heap allocations in the engine, from first fix through outage, spoof and recovery: **0** · Tick times depend on the machine · The error never exceeded `hpl_m` or `vpl_m` where the engine vouched for them · The first six scenarios set `EngineConfig::mount`; in the `urban_*` ones the engine finds the mounting · Simulated sensors are cleaner than a phone's: `shindagha_tunnel_60s` runs graph-free and still stays far below the drift budget of a real phone in [RFC-0001 §8](docs/RFC-0001.md). Real-world RTK Dubai drive logs are the next benchmark milestone.*
+
+### On recorded drives
+
+Four drives through Hong Kong from the [UrbanNav dataset](https://github.com/IPNL-POLYU/UrbanNavDataset), a Xiaomi 8's motion sensors with a u-blox F9P receiver, against a survey-grade reference. The pass marks were fixed in advance, and Deep and Harsh were not opened before the engine was finished:
+
+| Drive | Without GNSS for | Error then | Holding the last fix | False alarms |
+| --- | ---: | ---: | ---: | ---: |
+| Cross-Harbour Tunnel | 152 s | 202 m | 1,798 m | 0 |
+| Medium-Urban | 3 × 60 s | 3 m | 286 m | 1 |
+| Deep-Urban *(held out)* | 6 × 60 s | 5 m | 106 m | 0 |
+| Harsh-Urban *(held out)* | 9 × 60 s | 18 m | 85 m | 3 |
+
+With the receivers of other phones false alarms are more frequent and a few runs go far astray. With three poor receivers the engine fails. All 144 runs, the failures and how to repeat them: [`bench/urbannav`](bench/urbannav/README.md).
 
 ## Integration
 

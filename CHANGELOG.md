@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
+- `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth, and their results. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
 - `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
 - `FejEskf::level_by` levels a phone anew.
 
