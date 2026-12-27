@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - An accusation was cleared by a stop of the signal although the phone had been steady all along.
 - False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
 - After a restart (`continuity_break`) fixes are no longer compared with the last position before it. A wrong first position 1,000 km away kept the genuine signal in `ConfirmedSpoof` for 49 minutes. Now it is 5 to 41 minutes, depending on how long the wrong position lasted and on the traffic.
+- An aircraft is no longer taken for a car. It does not move the way it points, so the engine called the genuine signal false soon after take-off and lost the position.
 
 ## [0.2.0] - 2026-12-26
 

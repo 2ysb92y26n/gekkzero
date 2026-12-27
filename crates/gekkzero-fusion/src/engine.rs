@@ -70,6 +70,9 @@ const MAX_TURN_ERROR: f64 = 0.35;
 const MAX_FIX_PAUSE_NS: u64 = 10_000_000_000;
 /// No vehicle on the ground moves faster (m/s).
 const MAX_SPEED: f64 = 100.0;
+/// What is faster (m/s), or climbs more steeply at more than 60 m/s, is not a train but an aircraft.
+const MAX_TRAIN_SPEED: f64 = 110.0;
+const MAX_TRAIN_GRADE: f64 = 0.05;
 /// Position uncertainty (m) once dead reckoning is lost.
 const LOST_STD_M: f64 = 1_000.0;
 /// The same once the filter has diverged: it may be anywhere.
@@ -175,6 +178,8 @@ pub struct GekkZeroEngine {
     last_level: Option<(Vec3, Gain)>,
     last_handled_ns: u64,
     sideways_fixes: u8,
+    /// The vehicle is an aircraft that has not been slow since it took off.
+    flies: bool,
     last_gnss_ns: u64,
     velocity_delay: VelocityDelay,
     /// Tells the filter how far to trust the velocity of a fading signal.
@@ -248,6 +253,7 @@ impl GekkZeroEngine {
             last_level: None,
             last_handled_ns: 0,
             sideways_fixes: 0,
+            flies: false,
             last_gnss_ns: 0,
             velocity_delay: VelocityDelay::new(),
             signal_fade: SignalFade::new(30.0),
@@ -507,6 +513,7 @@ impl GekkZeroEngine {
             self.pull_watch.feel(gained);
         }
 
+        self.update_flight();
         self.update_rest(s.mono_ns, dt, accel);
         self.level_by_habit();
         let handled = handled || self.phone_turns_alone();
@@ -598,9 +605,25 @@ impl GekkZeroEngine {
             > 2.5
     }
 
-    /// A ferry or a train under the car does not move the way the car points.
+    /// A ferry or a train under the car does not move the way the car points. Nor does an aircraft: it
+    /// climbs with its nose above its course and turns it into the wind. A take-off looks like a fast
+    /// train at first, so at such a speed the car's constraints only serve when GNSS does not.
     fn is_carried(&self) -> bool {
-        (self.context_flags & context_flags::TRANSIT_AMBIGUITY) != 0
+        let fast = (self.context_flags & context_flags::AIRBORNE_CABIN) != 0;
+        let aided = matches!(
+            self.fsm.state,
+            IntegrityState::Nominal | IntegrityState::DegradedMultipath
+        );
+        let on_ferry = (self.context_flags & context_flags::TRANSIT_AMBIGUITY) != 0;
+        on_ferry || self.flies || (fast && aided)
+    }
+
+    fn update_flight(&mut self) {
+        let v = self.eskf.v;
+        let speed = libm::hypot(v.x, v.y);
+        let no_train = speed > MAX_TRAIN_SPEED || v.z.abs() > MAX_TRAIN_GRADE * speed;
+        self.flies =
+            (self.context_flags & context_flags::AIRBORNE_CABIN) != 0 && (self.flies || no_train);
     }
 
     fn update_rest(&mut self, mono_ns: u64, dt: f64, accel: Vec3) {
@@ -1583,8 +1606,8 @@ impl GekkZeroEngine {
             return false;
         }
         let speed = libm::hypot(self.eskf.v.x, self.eskf.v.y);
-        let flies = (self.context_flags & context_flags::AIRBORNE_CABIN) != 0;
-        (speed > MAX_SPEED && !flies)
+        let airborne = (self.context_flags & context_flags::AIRBORNE_CABIN) != 0;
+        (speed > MAX_SPEED && !airborne)
             || (self.refuted_since_ns)
                 .is_some_and(|since| epoch_ns.saturating_sub(since) > MIN_REFUTATION_NS)
     }
@@ -2668,6 +2691,9 @@ mod tests {
         rocking: f64,
         /// The host stamps motion samples up to this much (ns) after they were taken.
         max_stamp_delay_ns: u64,
+        /// Climb rate (m/s) and upward acceleration (m/s²) of a vehicle that stays level.
+        climb: f64,
+        lift: f64,
         /// What the receiver claims on top of the truth.
         spoofed_speed: f64,
         gnss: bool,
@@ -2699,6 +2725,8 @@ mod tests {
                 rattle: 0.0,
                 rocking: 0.0,
                 max_stamp_delay_ns: 0,
+                climb: 0.0,
+                lift: 0.0,
                 spoofed_speed: 0.0,
                 gnss: true,
                 radio: None,
@@ -2735,13 +2763,15 @@ mod tests {
             for _ in 0..libm::round(seconds * 100.0) as u64 {
                 self.position =
                     self.position + self.velocity(self.speed * 0.01 + 0.5 * accel * 0.0001);
+                self.position.z += self.climb * 0.01;
+                self.climb += self.lift * 0.01;
                 self.speed += accel * 0.01;
                 self.yaw += self.turn_rate * 0.01;
                 self.mount = self.mount.mul(Quat::exp(self.handling.scale(0.01)));
                 let t = T0 + self.k * TICK;
                 // Idling engine
                 let hum = 0.05 * libm::sin(self.k as f64 * 2.4);
-                let force = Vec3::new(accel, self.speed * self.turn_rate, 9.7897);
+                let force = Vec3::new(accel, self.speed * self.turn_rate, 9.7897 + self.lift);
                 let to_phone = self.mount.conj().to_mat3();
                 // 13 Hz
                 let rattle = self.rattle * libm::sin(self.k as f64 * 0.82);
@@ -2783,7 +2813,7 @@ mod tests {
                         (hash as f64 / f64::from(1 << 23) - 1.0) * self.velocity_noise
                     };
                     let v = self.reported_velocity + Vec3::new(noise(1), noise(2), 0.0);
-                    fix.vel_enu_mps = [v.x as f32, v.y as f32, 0.0];
+                    fix.vel_enu_mps = [v.x as f32, v.y as f32, self.climb as f32];
                     fix.has_velocity = self.has_velocity;
                     fix.h_acc_m = self.h_acc_m;
                     self.eng.push_event(SensorEvent::Gnss(fix));
@@ -3172,6 +3202,28 @@ mod tests {
             assert!(trip.eng.last_solution().hpl_is_overbound);
             assert!(trip.heading_error() < 0.05, "{}", trip.heading_error());
             assert!(trip.horizontal_error() < 3.0, "{}", trip.horizontal_error());
+        }
+    }
+
+    /// An aircraft does not move the way it points. A fast train does, which helps it in tunnels.
+    #[test]
+    fn a_flight_is_not_an_attack() {
+        for flies in [true, false] {
+            let mut trip = Trip::new(15.0);
+            for accel in [0.0, -1.0, 0.0] {
+                trip.drive(6.0, accel, |_| {});
+            }
+            trip.drive(35.0, 2.0, |_| {});
+            if flies {
+                trip.lift = 1.2;
+            }
+            trip.drive(8.0, 0.5, assert_nominal);
+            trip.lift = 0.0;
+            trip.drive(120.0, 0.5 * f64::from(u8::from(flies)), assert_nominal);
+            assert!(trip.horizontal_error() < 5.0, "{}", trip.horizontal_error());
+            trip.gnss = false;
+            trip.drive(10.0, 0.0, |_| {});
+            assert_eq!(trip.eng.is_carried(), flies);
         }
     }
 
