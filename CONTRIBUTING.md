@@ -91,6 +91,13 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 2. Keep PRs focused, include unit/regression tests for bug fixes or math changes, and update `CHANGELOG.md` / `docs/RFC-0001.md` when behavior or wire formats change.
 3. By submitting a pull request, you agree to license your contributions under **`Apache-2.0 OR MIT`** (same as the project).
 
+## Security and release checks
+
+- Include automated tests for major new features. For fixes, include a regression test and explain what failed before the change.
+- Pin actions to full upstream commit IDs. Verify the referenced release and retain the version in a comment. Review dependency changes and their advisories before merging.
+- Review CodeQL and dependency results for the release commit. Triage advisory findings even when CI allows the advisory job to fail. Use [private reporting](SECURITY.md) for sensitive findings.
+- For a release, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify all four files](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
+
 ## Community Standards
 
 Please follow our [Code of Conduct](CODE_OF_CONDUCT.md) and report security vulnerabilities privately per [SECURITY.md](SECURITY.md).
