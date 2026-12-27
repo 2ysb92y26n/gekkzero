@@ -4,11 +4,20 @@ Welcome! You can improve a guide, reproduce a reported result or write a test. D
 
 ## Good First Contributions
 
-Check the [open issues](https://github.com/GekkGo/gekkzero/issues) for existing work. If a task looks large, comment with the small piece you want to tackle.
+1. [Find an open starter issue](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Check its comments and linked PRs before you begin. If someone is already working on it, ask about teaming up or pick another task.
+2. Comment with the part you want to try. If a step is unclear, include the command you ran and what happened. You can also [ask in the welcome discussion](https://github.com/GekkGo/gekkzero/discussions/13).
+3. Fork the repository, branch from the latest `main` and keep the change focused. Open a draft PR to GekkZero if you want early feedback. Link the issue and share the checks you ran.
 
-- **Documentation** — Try the [quick start](README.md#quick-start) and fix a step that was unclear.
-- **Python** — For [#5](https://github.com/GekkGo/gekkzero/issues/5), start with a tiny synthetic example that checks timestamp ordering.
-- **Rust** — For [#25](https://github.com/GekkGo/gekkzero/issues/25), measure the cost of processing an IMU sample before trying to optimize it.
+### Choose a starting point
+
+- [Python](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Apython) — Use small synthetic inputs to test the [UrbanNav tools](bench/urbannav). Check the issue for the test command.
+- [Rust](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Arust) — The [CLI tests](crates/gekkzero-cli/tests/cli.rs) show how to check output and exit codes. Run `cargo test --locked -p gekkzero-cli --test cli`.
+- [Web](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Aweb) — Follow the [local demo instructions](README.md#quick-start). Include browser steps and what changed for someone using the demo.
+- [Documentation](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Adocumentation) — Try a guide from a fresh checkout. For [C and C++ tasks](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Ac-abi), include your operating system and compiler version.
+
+The [Learn GekkZero lessons](https://github.com/faseehfawaz/learn-gekkzero) introduce the navigation concepts. You can start with the issue directly.
+
+For larger work, browse [intermediate](https://github.com/GekkGo/gekkzero/issues?q=is%3Aopen+is%3Aissue+label%3Aintermediate) or [advanced](https://github.com/GekkGo/gekkzero/issues?q=is%3Aopen+is%3Aissue+label%3Aadvanced) issues. Check dependencies on anything marked `blocked`.
 
 ## Try the engine
 
