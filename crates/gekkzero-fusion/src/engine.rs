@@ -179,6 +179,8 @@ pub struct GekkZeroEngine {
     velocity_delay: VelocityDelay,
     /// Tells the filter how far to trust the velocity of a fading signal.
     signal_fade: SignalFade,
+    /// Once a velocity disagrees, keep the fade penalty until integrity returns to Nominal.
+    multipath_velocity_disputed: bool,
     /// Tells for how long such a velocity may be off before that looks like an attack.
     patience: SignalFade,
     /// Error (m, 1σ, per horizontal axis and vertical) that the fixes behind the present position
@@ -251,6 +253,7 @@ impl GekkZeroEngine {
             last_gnss_ns: 0,
             velocity_delay: VelocityDelay::new(),
             signal_fade: SignalFade::new(30.0),
+            multipath_velocity_disputed: false,
             patience: SignalFade::new(20.0),
             common_error: [0.0; 2],
             rejected_since_ns: None,
@@ -1072,7 +1075,8 @@ impl GekkZeroEngine {
             fading = self.signal_fade.observe(g.h_acc_m as f64, since_last_s);
             patience = self.patience.observe(g.h_acc_m as f64, since_last_s);
         }
-        let r_vel = r_vel.scale(fading * fading * fading * fading);
+        let nominal_r_vel = r_vel;
+        let r_vel = nominal_r_vel.scale(fading * fading * fading * fading);
         let mut stands = false;
         if g.has_velocity {
             let speed = libm::hypot(g.vel_enu_mps[0] as f64, g.vel_enu_mps[1] as f64);
@@ -1092,7 +1096,8 @@ impl GekkZeroEngine {
             Some((ts, prev)) if g.mono_ns.saturating_sub(ts) <= 500_000_000 => prev,
             _ => DetectorEvidence::default(),
         };
-        if ev.multipath_detected {
+        let raw_multipath = ev.multipath_detected;
+        if raw_multipath {
             // Inflate R_k conservatively in urban multipath canyons
             r_pos = r_pos.scale(9.0);
         }
@@ -1322,10 +1327,36 @@ impl GekkZeroEngine {
             }
         }
 
+        // Reflections can move the fix while Doppler still agrees with both inertial
+        // predictions. Only relax the measurement update, never the integrity checks.
+        // After a disagreement the filter may start following a biased velocity, so
+        // a later small innovation is no longer independent evidence. A single clean
+        // raw epoch is insufficient to end a disagreement while the FSM is degraded.
+        let mut update_r_vel = r_vel;
+        if action.state == IntegrityState::Nominal {
+            self.multipath_velocity_disputed = false;
+        } else if raw_multipath && !self.multipath_velocity_disputed {
+            let agrees = action.accept_gnss_vel
+                && g.has_velocity
+                && action.state == IntegrityState::DegradedMultipath
+                && !ev.jamming_detected
+                && ev.independent_layers_tripped() == 0
+                && !self.is_shadow_suspicious()
+                && shadow_vel.is_some_and(|(v, _)| {
+                    libm::hypot(vel_enu.x - v.x, vel_enu.y - v.y) <= 2.0 * v_sig_g
+                })
+                && self.eskf.gnss_vel_nis(vel_enu, nominal_r_vel) <= 1.0;
+            if agrees {
+                update_r_vel = nominal_r_vel;
+            } else {
+                self.multipath_velocity_disputed = true;
+            }
+        }
+
         if action.accept_gnss_vel && g.has_velocity {
             let gate = chi2_threshold(3, Chi2Alpha::P1e5);
             self.eskf
-                .update_gnss_vel(vel_enu, r_vel.scale(repeats), gate);
+                .update_gnss_vel(vel_enu, update_r_vel.scale(repeats), gate);
         }
 
         match action.state {
@@ -3285,6 +3316,47 @@ mod tests {
                     trusted |= sol.integrity == IntegrityState::Nominal;
                 });
                 assert_eq!(trusted, offset_m == 0.0, "{outage_s} {offset_m}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_disputed_multipath_velocity_needs_nominal_recovery() {
+        let mut eng = GekkZeroEngine::new(EngineConfig {
+            mount: Some(Quat::IDENTITY),
+            ..EngineConfig::default()
+        });
+        let clean_epochs = u64::from(eng.fsm.cfg.multipath_clear_epochs);
+        // A disputed fix, one clean raw epoch, then multipath again.
+        let start = 15;
+        let last_bad = start + 2;
+        for s in 0..=last_bad + clean_epochs {
+            let t = T0 + s * 1_000_000_000;
+            let mut fix = east_fix(t, s as f64 * 20.0);
+            if (start..=last_bad).contains(&s) {
+                fix.h_acc_m = 12.0;
+                fix.vel_enu_mps[0] += 2.0;
+            }
+            let raw = if s == start || s == last_bad {
+                clean_raw(t, 34.0, -6.5, 4.0)
+            } else {
+                clean_raw(t, 34.0, 0.0, 2.0)
+            };
+            eng.push_event(SensorEvent::Imu(level_imu(t)));
+            eng.push_event(SensorEvent::RawGnss(raw));
+            eng.push_event(SensorEvent::Gnss(fix));
+            let sol = eng.flush(t);
+            if (start..last_bad + clean_epochs).contains(&s) {
+                assert_eq!(sol.integrity, IntegrityState::DegradedMultipath, "{s}");
+                assert!(eng.multipath_velocity_disputed, "{s}");
+            } else if s == last_bad + clean_epochs {
+                assert_eq!(sol.integrity, IntegrityState::Nominal);
+                assert!(!eng.multipath_velocity_disputed);
+            }
+            for k in 1..100 {
+                let now = t + k * TICK;
+                eng.push_event(SensorEvent::Imu(level_imu(now)));
+                eng.step(now);
             }
         }
     }
