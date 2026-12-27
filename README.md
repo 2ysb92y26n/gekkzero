@@ -689,7 +689,18 @@ erDiagram
 
 ## Contributing
 
-Start with the [contributor guide](CONTRIBUTING.md#good-first-contributions) or browse [open issues](https://github.com/GekkGo/gekkzero/issues). We welcome documentation fixes, regression tests and independent benchmark results. Draft PRs are welcome.
+You can help without a GNSS receiver or a background in navigation. [Pick a first issue](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [ask for a suggestion](https://github.com/GekkGo/gekkzero/discussions/13).
+
+| If you enjoy | A place to start |
+| --- | --- |
+| [Rust](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Arust) | Test the command line or measure how long a sensor update takes |
+| [Python](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Apython) | Check how the replay tools handle clocks and receiver logs |
+| [Web development](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Aweb) | Make the interactive demo easier to use |
+| [Documentation](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Adocumentation) | Run an example from a fresh checkout and explain the tricky steps |
+
+New to positioning? Try the [Learn GekkZero lessons](https://github.com/faseehfawaz/learn-gekkzero), then follow the [contributor guide](CONTRIBUTING.md#good-first-contributions) to open a PR here.
+
+Thanks to everyone who has improved the engine, tests and guides. Meet the [contributors](https://github.com/GekkGo/gekkzero/graphs/contributors) and explore their [merged pull requests](https://github.com/GekkGo/gekkzero/pulls?q=is%3Apr+is%3Amerged).
 
 Check [which tests to run](CONTRIBUTING.md#what-to-check) for your change. Before sharing a sensor recording, read [Recording a Trace](CONTRIBUTING.md#recording-a-trace) and remove sensitive location data.
 
