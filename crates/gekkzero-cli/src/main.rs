@@ -113,10 +113,15 @@ impl<'a> Args<'a> {
             if flags.contains(&arg) {
                 parsed.options.push((arg, ""));
             } else if options.contains(&arg) {
-                match args.next() {
-                    Some(value) if !value.starts_with("--") => parsed.options.push((arg, value)),
+                let value = match args.next() {
+                    Some(value) if !value.starts_with("--") => value,
                     _ => return Err(Error::Usage(format!("{arg} needs a value"))),
+                };
+                // A script that passes the option twice cannot tell which value took effect.
+                if parsed.options.iter().any(|(name, _)| *name == arg) {
+                    return Err(Error::Usage(format!("{arg} is given more than once")));
                 }
+                parsed.options.push((arg, value));
             } else if arg.starts_with('-') || parsed.files.len() == max_files {
                 return Err(Error::Usage(format!("unexpected argument '{arg}'")));
             } else {
