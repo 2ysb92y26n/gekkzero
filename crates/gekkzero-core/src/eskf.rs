@@ -67,7 +67,7 @@ impl Default for EskfConfig {
             lat_deg: 25.2,
             lever_arm_vp_v: Vec3::new(1.8, 0.0, 0.9),
             accel_noise_std: 0.08,
-            gyro_noise_std: 0.008,
+            gyro_noise_std: 0.000_5,
             ba_rw_std: 0.003,
             bg_rw_std: 0.000_15,
             tau_ba_s: 600.0,
@@ -89,6 +89,73 @@ pub struct NhcUpdateResult {
     pub accepted: bool,
 }
 
+/// The motion constraint over [`NHC_SPAN_S`], weighted so that it fades in and out, in terms of the
+/// errors that the state has now.
+#[derive(Clone, Copy, Debug)]
+struct NhcSum {
+    /// Since the beginning, which is yet to come if negative.
+    seconds: f64,
+    weight: f64,
+    residual: [f64; 2],
+    var: [f64; 2],
+    h: [[f64; ERR_DIM]; 2],
+}
+
+impl NhcSum {
+    const fn starting_in(seconds: f64) -> Self {
+        Self {
+            seconds: -seconds,
+            weight: 0.0,
+            residual: [0.0; 2],
+            var: [0.0; 2],
+            h: [[0.0; ERR_DIM]; 2],
+        }
+    }
+
+    fn add(&mut self, residual: [f64; 2], var: [f64; 2], h: &[[f64; ERR_DIM]; 2], dt: f64) {
+        let phase = (self.seconds + 0.5 * dt) / NHC_SPAN_S;
+        self.seconds += dt;
+        if phase <= 0.0 || dt <= 0.0 {
+            return;
+        }
+        let weight = (1.0 - libm::cos(core::f64::consts::TAU * phase.min(1.0))) * dt;
+        self.weight += weight;
+        for row in 0..2 {
+            self.residual[row] += residual[row] * weight;
+            self.var[row] += var[row] * weight * weight / dt;
+            for (sum, x) in self.h[row].iter_mut().zip(h[row]) {
+                *sum += x * weight;
+            }
+        }
+    }
+
+    /// The state went through the transition `phi`: `H ← H Φ⁻¹`.
+    fn propagate(&mut self, phi: &[[f64; ERR_DIM]; ERR_DIM]) {
+        for h in &mut self.h {
+            let without = |h: &mut [f64; ERR_DIM], source: usize, idx: usize| {
+                for c in idx..idx + 3 {
+                    h[c] -= (source..source + 3).map(|r| h[r] * phi[r][c]).sum::<f64>();
+                }
+            };
+            without(h, IDX_V, IDX_BA);
+            without(h, IDX_V, IDX_THETA);
+            let theta = [h[IDX_THETA], h[IDX_THETA + 1], h[IDX_THETA + 2]];
+            for c in IDX_THETA..IDX_THETA + 3 {
+                // The attitude block is a rotation.
+                h[c] = (0..3).map(|k| theta[k] * phi[c][IDX_THETA + k]).sum();
+            }
+            without(h, IDX_THETA, IDX_BG);
+        }
+    }
+
+    /// The filter corrected its state by `dx`.
+    fn correct(&mut self, dx: &[f64; ERR_DIM]) {
+        for (residual, h) in self.residual.iter_mut().zip(&self.h) {
+            *residual += h.iter().zip(dx).map(|(h, x)| h * x).sum::<f64>();
+        }
+    }
+}
+
 /// Horizontal speed (m/s) and acceleration (m/s²) with their 1σ along the worst direction.
 #[derive(Clone, Copy, Debug)]
 pub struct HorizontalMotion {
@@ -107,9 +174,20 @@ const ACCEL_HOLD_S: f64 = 1.0;
 const GYRO_SCALE_STD: f64 = 0.02;
 /// A linear filter cannot make use of a worse heading (rad, 1σ).
 const MAX_HEADING_STD: f64 = 0.35;
-/// Braking dips the nose of a car by some 0.005 rad per m/s², but it still moves along the road. Ten
-/// updates in a row see the same error, hence three times that.
+/// Braking dips the nose of a car by some 0.005 rad per m/s², but it still moves along the road. That
+/// lasts ten times as long as [`NHC_NOISE_S`], hence three times as much.
 const DIP_STD_PER_MPS2: f64 = 0.015;
+/// The car body rocks on its springs one to two times a second. At each instant the motion constraint
+/// would take that for a slower car: the nose swings, but nothing moves the way it points. So the
+/// constraint is averaged over this time (s), fading in and out, for then hardly any of the rocking
+/// is left. One average begins in the middle of the other.
+const NHC_SPAN_S: f64 = 2.0;
+const NHC_SUMS: [NhcSum; 2] = [
+    NhcSum::starting_in(0.0),
+    NhcSum::starting_in(0.5 * NHC_SPAN_S),
+];
+/// The error of the constraint lasts for 0.1 s, and overlapping averages share a third of theirs.
+const NHC_NOISE_S: f64 = 0.1 * 4.0 / 3.0;
 /// Turn rate (rad/s) and tilt change (rad/√s) a road vehicle may undergo unobserved, 1σ.
 const COAST_YAW_RATE: f64 = 0.3;
 const COAST_TILT_RW: f64 = 0.03;
@@ -151,6 +229,8 @@ pub struct FejEskf {
     tilt_age_s: f64,
     /// Without a known mounting `q_vp` is meaningless and nothing may use the car's axes.
     pub mount_known: bool,
+    /// Overlapping averages of the motion constraint.
+    nhc_sums: [NhcSum; 2],
     /// Optional out-of-state die-temp compensation added directly to biases.
     pub tco_ba: Vec3,
     pub tco_bg: Vec3,
@@ -184,6 +264,7 @@ impl FejEskf {
             heading_known: false,
             tilt_age_s: 0.0,
             mount_known: false,
+            nhc_sums: NHC_SUMS,
             tco_ba: Vec3::ZERO,
             tco_bg: Vec3::ZERO,
         };
@@ -222,6 +303,7 @@ impl FejEskf {
         self.heading_known = true;
         self.tilt_age_s = 0.0;
         self.mount_known = true;
+        self.nhc_sums = NHC_SUMS;
         self.reset_default_cov();
     }
 
@@ -247,6 +329,7 @@ impl FejEskf {
         (self.p, _) = self.predict_position(dt);
         self.fej_p = self.p;
         self.has_prev_imu = false;
+        self.nhc_sums = NHC_SUMS;
 
         let bp_reach = self.cfg.tau_bp_dot_s * (1.0 - libm::exp(-dt / self.cfg.tau_bp_dot_s));
         self.b_p += self.b_p_dot * bp_reach;
@@ -284,9 +367,17 @@ impl FejEskf {
         }
     }
 
+    /// Level the phone anew by what its accelerometer reads. The heading is lost.
+    pub fn level_by(&mut self, accel_m: Vec3) {
+        self.q_np = Quat::from_accel_and_yaw(accel_m, 0.0);
+        self.fej_q_np = self.q_np;
+        self.forget_heading();
+    }
+
     /// Keep only the levelling of `q_np`.
     pub fn forget_heading(&mut self) {
         self.heading_known = false;
+        self.nhc_sums = NHC_SUMS;
         // What velocity and attitude have in common comes from the heading.
         for i in 0..2 {
             for j in 0..6 {
@@ -310,6 +401,7 @@ impl FejEskf {
         self.fej_p = self.p;
         self.heading_known = true;
         self.tilt_age_s = 0.0;
+        self.nhc_sums = NHC_SUMS;
         // An acceleration `a` and a yaw `ψ` belong to the rotation `(-a_n/g, a_e/g, ψ)` in ENU.
         let r = self.q_np.to_mat3();
         let per_g = 1.0 / G_STD;
@@ -332,6 +424,7 @@ impl FejEskf {
         let q_nv = Quat::from_yaw(course).mul(Quat::exp(Vec3::new(0.0, -climb, 0.0)));
         self.q_vp = q_nv.conj().mul(self.q_np).normalize();
         self.mount_known = true;
+        self.nhc_sums = NHC_SUMS;
         // `q_vp` inherits every error of `q_np`.
         let r = self.q_vp.to_mat3();
         let mut car = Mat3::ZERO;
@@ -373,6 +466,7 @@ impl FejEskf {
         self.fej_v = self.v;
         self.fej_p = self.p;
         self.heading_known = true;
+        self.nhc_sums = NHC_SUMS;
         // The part of `δθ` about Up becomes that of `δφ_VP`, plus the error of the course.
         let up = self.q_np.to_mat3().0[2];
         for j in 0..ERR_DIM {
@@ -532,6 +626,7 @@ impl FejEskf {
         self.fej_v = rot.mul_vec(self.fej_v);
         self.q_np = q.mul(self.q_np).normalize();
         self.fej_q_np = q.mul(self.fej_q_np).normalize();
+        self.nhc_sums = NHC_SUMS;
         self.transform_cov_block(IDX_P, rot);
         self.transform_cov_block(IDX_V, rot);
     }
@@ -666,6 +761,9 @@ impl FejEskf {
             }
         }
         self.propagate_cov(&phi);
+        for sum in &mut self.nhc_sums {
+            sum.propagate(&phi);
+        }
 
         // Add continuous-time discretized process noise Q_d
         let accel_psd = self.cfg.accel_noise_std * self.cfg.accel_noise_std;
@@ -792,24 +890,24 @@ impl FejEskf {
         (resid, h)
     }
 
-    /// Apply dynamic Non-Holonomic Constraint update (`v_y^V = 0, v_z^V = 0`). `accel_v` is the
-    /// specific force along the axes of the car.
+    /// Dynamic Non-Holonomic Constraint (`v_y^V = 0, v_z^V = 0`), for the `dt` seconds of one IMU
+    /// sample. It is applied once a second, averaged over the last two, hence `None` most of the time.
+    /// `accel_v` is the specific force along the axes of the car.
     pub fn update_nhc(
         &mut self,
         gyro_m: Vec3,
         accel_v: Vec3,
         roughness_var: f64,
         scale_r: f64,
+        dt: f64,
         nis_gate: f64,
-    ) -> NhcUpdateResult {
+    ) -> Option<NhcUpdateResult> {
         let v_v = self.vehicle_velocity_v(gyro_m);
         let usable = self.heading_known && self.mount_known;
-        if !usable || v_v.x.abs() < 1.5 || accel_v.y.abs() > 4.0 {
-            return NhcUpdateResult {
-                residual: [v_v.y, v_v.z],
-                nis: 0.0,
-                accepted: false,
-            };
+        let gap = dt > 0.5 * NHC_SPAN_S;
+        if gap || !usable || v_v.x.abs() < 1.5 || accel_v.y.abs() > 4.0 {
+            self.nhc_sums = NHC_SUMS;
+            return None;
         }
         let (resid, h) = self.nhc_residual_and_jacobian(gyro_m);
         let omega_z = (self.q_vp.to_mat3().mul_vec(gyro_m - self.b_g - self.tco_bg))
@@ -820,15 +918,24 @@ impl FejEskf {
         let dip_term = DIP_STD_PER_MPS2 * accel_v.x * v_v.x;
         let var_y = (0.15 * 0.15 + lat_term * lat_term + bank_term * bank_term) * scale_r;
         let var_z = (0.12 * 0.12 + 0.08 * roughness_var.max(0.0) + dip_term * dip_term) * scale_r;
-        let r = [[var_y, 0.0], [0.0, var_z]];
-        // Measurement is z = 0, so innovation ν = 0 - h(x) = -resid
-        let nu = [-resid[0], -resid[1]];
-        let (nis_val, ok) = self.update_linear::<2>(&h, &nu, &r, nis_gate);
-        NhcUpdateResult {
-            residual: resid,
-            nis: nis_val,
-            accepted: ok,
+        for sum in &mut self.nhc_sums {
+            sum.add(resid, [var_y, var_z], &h, dt);
         }
+        let sum = self.nhc_sums.iter_mut().find(|s| s.seconds >= NHC_SPAN_S)?;
+        let sum = core::mem::replace(sum, NhcSum::starting_in(0.0));
+        let share = 1.0 / sum.weight;
+        let residual = sum.residual.map(|r| r * share);
+        let h = sum.h.map(|row| row.map(|x| x * share));
+        let [var_y, var_z] = sum.var.map(|v| NHC_NOISE_S * v * share * share);
+        let r = [[var_y, 0.0], [0.0, var_z]];
+        // Measurement is z = 0, so innovation ν = 0 - h(x) = -residual
+        let nu = residual.map(|r| -r);
+        let (nis, accepted) = self.update_linear::<2>(&h, &nu, &r, nis_gate);
+        Some(NhcUpdateResult {
+            residual,
+            nis,
+            accepted,
+        })
     }
 
     /// Zero-Velocity Update (`v_P^N = 0`).
@@ -1104,6 +1211,9 @@ impl FejEskf {
     }
 
     fn inject_error_state(&mut self, dx: &[f64; ERR_DIM]) {
+        for sum in &mut self.nhc_sums {
+            sum.correct(dx);
+        }
         self.p = self.p + Vec3::new(dx[IDX_P], dx[IDX_P + 1], dx[IDX_P + 2]);
         self.v = self.v + Vec3::new(dx[IDX_V], dx[IDX_V + 1], dx[IDX_V + 2]);
         let dtheta = Vec3::new(dx[IDX_THETA], dx[IDX_THETA + 1], dx[IDX_THETA + 2]);
@@ -1250,10 +1360,8 @@ pub fn max_horizontal_std(cov_enu: &Mat3) -> f64 {
 
 /// States a velocity propagated from the IMU alone depends on: velocity, attitude, both biases.
 const INS_DIM: usize = IDX_BP - IDX_V;
-/// The filter's noise densities are 20-60 times those of a phone's datasheet. In simulated drives
-/// that made its tilt and bias uncertainty 4-5 times the real error; keep a margin of two. Only what
-/// it starts with is real, and wears off within seconds.
-const TILT_STD_SCALE: f64 = 0.4;
+/// The filter's uncertainty of tilt and biases is about right in recorded drives, except just after the
+/// heading was found: what it starts with is off by more, and wears off within seconds.
 const FRESH_TILT_STD_SCALE: f64 = 2.5;
 const SETTLING_S: f64 = 3.0;
 
@@ -1329,7 +1437,7 @@ impl ShadowPropagator {
     fn tilt_scale(eskf: &FejEskf) -> f64 {
         if eskf.heading_known {
             let unsettled = libm::exp(-eskf.tilt_age_s / SETTLING_S);
-            TILT_STD_SCALE + (FRESH_TILT_STD_SCALE - TILT_STD_SCALE) * unsettled
+            1.0 + (FRESH_TILT_STD_SCALE - 1.0) * unsettled
         } else {
             // A steady gentle acceleration has passed for a tilt.
             1.0
@@ -1377,7 +1485,7 @@ impl ShadowPropagator {
     /// 1σ of the east and north velocity.
     pub fn velocity_std_mps(&self) -> [f64; 2] {
         // Not in the covariance: vibration, and flex of car body and phone holder.
-        let mut unmodelled = 0.25 + 0.04 * self.age_s;
+        let mut unmodelled = 0.1 + 0.02 * self.age_s;
         let scale = self.tilt_scale;
         if !self.heading_known {
             // The car gained this speed, but nobody knows in which direction.
@@ -1491,16 +1599,14 @@ mod tests {
             let force = to_phone.mul_vec(Vec3::new(-BRAKING, 0.0, 9.7897));
             let gyro = Vec3::new(0.0, rate, 0.0);
             eskf.propagate_imu(force, gyro, 0.01, 1.0);
-            if k % 10 == 0 {
-                eskf.update_nhc(gyro, force, 0.0, 1.0, 13.82);
-            }
+            eskf.update_nhc(gyro, force, 0.0, 1.0, 0.01, 13.82);
         }
         let [east, _] = eskf.level_accel(Vec3::new(0.0, 0.0, 9.7897));
         let error = (east / 9.7897 - dip).abs();
         assert!(error < 0.5 * dip, "{error} of {dip}");
     }
 
-    /// What the search for the heading leaves open is real, unlike the filter's later caution.
+    /// Just after the search for the heading the filter knows less than it thinks.
     #[test]
     fn a_fresh_heading_gives_a_doubtful_reference() {
         let level = Vec3::new(0.0, 0.0, 9.7897);
@@ -1530,7 +1636,7 @@ mod tests {
                 eskf.update_gnss_vel(v, Mat3::IDENTITY.scale(0.25), 1e6);
             }
         }
-        assert!(stated[0] > 2.0 && stated[1] < 1.0, "{stated:?}");
+        assert!(stated[0] > 2.0 * stated[1], "{stated:?}");
     }
 
     #[test]
@@ -1597,8 +1703,8 @@ mod tests {
         // It has gained 2.2 m/s in some direction, give or take the levelling error.
         let std = max_horizontal_std(&eskf.vel_cov_enu());
         assert!((2.2..3.5).contains(&std), "{std}");
-        let nhc = eskf.update_nhc(Vec3::ZERO, Vec3::ZERO, 0.0, 1.0, 1e6);
-        assert!(!nhc.accepted);
+        let nhc = eskf.update_nhc(Vec3::ZERO, Vec3::ZERO, 0.0, 1.0, 2.0, 1e6);
+        assert!(nhc.is_none());
     }
 
     #[test]
@@ -1618,6 +1724,20 @@ mod tests {
         }
         assert!((eskf.b_g.z - 0.01).abs() < 0.001, "{:?}", eskf.b_g);
         assert!(eskf.turn_rate_std() < 0.003, "{}", eskf.turn_rate_std());
+    }
+
+    /// In a tunnel nothing else keeps the heading, so the filter must trust the gyro of a phone.
+    #[test]
+    fn a_good_gyro_keeps_the_heading() {
+        let mut eskf = FejEskf::new(EskfConfig::default());
+        eskf.initialize(Vec3::ZERO, Vec3::ZERO, Quat::IDENTITY, Quat::IDENTITY);
+        eskf.set_cov_block(IDX_BG, Mat3::ZERO);
+        let before = eskf.phone_yaw_std();
+        for _ in 0..1_000 {
+            eskf.propagate_imu(Vec3::new(0.0, 0.0, 9.7897), Vec3::ZERO, 0.01, 1.0);
+        }
+        let drift = libm::sqrt(eskf.phone_yaw_std().powi(2) - before * before);
+        assert!((0.001..0.005).contains(&drift), "{drift}");
     }
 
     #[test]
@@ -1796,16 +1916,10 @@ mod tests {
             let mut unsure = eskf.clone();
             unsure.cov[IDX_V + i][IDX_V + i] = step * step;
             let std = drive(&unsure).velocity_std_mps();
-            let is_velocity_or_heading = i < 3 || IDX_V + i == IDX_THETA + 2;
-            let scale = if is_velocity_or_heading {
-                1.0
-            } else {
-                TILT_STD_SCALE
-            };
             for (axis, error) in [error.x, error.y].into_iter().enumerate() {
                 let var = std[axis] * std[axis] - unmodelled[axis] * unmodelled[axis];
                 let claimed = libm::sqrt(var.max(0.0));
-                let expected = scale * error.abs();
+                let expected = error.abs();
                 assert!(
                     (claimed - expected).abs() < 0.02 * expected + 2e-5,
                     "state {i}, axis {axis}: {claimed} instead of {expected}"

@@ -12,7 +12,7 @@ Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS i
 [![Release v0.2.0](https://img.shields.io/github/v/release/GekkGo/gekkzero?color=111111)](https://github.com/GekkGo/gekkzero/releases/latest)
 [![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-111111.svg)](#license-and-data-hygiene)
 [![Rust 2024](https://img.shields.io/badge/rust-2024%20%7C%20no__std-111111.svg)](#workspace)
-[![WASM 47.3 KiB gzipped](https://img.shields.io/badge/wasm32-47.3%20KiB%20gzipped-267858.svg)](#quick-start)
+[![WASM 54.4 KiB gzipped](https://img.shields.io/badge/wasm32-54.4%20KiB%20gzipped-267858.svg)](#quick-start)
 
 [**Live demo**](https://zero.gekkgo.com) · [Quick start](#quick-start) · [Architecture](#architecture) · [Mathematics](#mathematics) · [Integrity](#gnss-integrity) · [Benchmarks](#benchmarks) · [Design RFC](docs/RFC-0001.md) · [Contributing](#contributing)
 
@@ -54,7 +54,7 @@ GekkZero compares each fix with what the device physically felt, and reports a p
 
 It has no user interface and no map. It sits underneath a map SDK, a fleet system or a robot and turns untrusted sensor streams into one position stream.
 
-> **Scope.** GekkZero is spoof resistant, not spoof proof. No software on a single-antenna phone can guarantee detection of a well-matched false constellation, and a slow enough deception can look like ordinary sensor error. All published results come from simulation.
+> **Scope.** GekkZero is spoof resistant, not spoof proof. No software on a single-antenna phone can guarantee detection of a well-matched false constellation, and a slow enough deception can look like ordinary sensor error. The benchmark below is simulated. On [recorded drives](#on-recorded-drives) false alarms still happen.
 
 ## Quick start
 
@@ -162,7 +162,7 @@ classDiagram
         +f64 cov[24][24]
         +propagate_imu(accel, gyro, dt, mount_scale)
         +nhc_residual_and_jacobian(gyro)
-        +update_nhc(gyro, accel_v, rough, scale_r, gate)
+        +update_nhc(gyro, accel_v, rough, scale_r, dt, gate)
         +update_gnss_pos(meas_enu, r_pos, gate)
         +update_gnss_vel(meas_vel, r_vel, gate)
         +update_baro_height(rel_h, z_ref, m_per_pa, std_m, gate)
@@ -353,6 +353,7 @@ stateDiagram-v2
 - **An accusation sticks to the track:** within a minute the uncertainty of dead reckoning covers a slow drift, and nothing contradicts a false signal any more. Once the velocity of a signal has been contradicted, `ConfirmedSpoof` counts clean epochs only after the signal leaves the track by a jump (never cleared by vetoed fixes or unknown heading) or an unfelt acceleration, after it stops together with the car, after 3+ consecutive `OSNMA`-verified clean epochs, or after `30 min` without another contradiction.
 - **Restart:** sometimes dead reckoning is the one that is wrong. While fixes are rejected, the engine keeps comparing the motion they describe with the motion the phone feels. If that shows for `10 s` that its own heading is wrong, or if dead reckoning claims more than `100 m/s` on the ground, it starts afresh at the next fix. It reports `continuity_break`, a position uncertainty of 1 km (1σ) and `RecoveryAcquisition`, and the signal has to serve the full dwell before it is trusted.
 - **Patience proves nothing**, because a false signal may last for hours. Only a track that itself had been trusted for less than `30 s` gives way after `300 s` of rejected fixes, and `hpl_is_overbound` then stays `false` until an `OSNMA` pass.
+- **An unproven position is not `Nominal`:** the longer dead reckoning has to do without GNSS, the less it can object to a false position. If its radius had grown so far that it could not judge the new position, the engine uses that position, but goes on to report `RecoveryAcquisition` and the old radius. The position is proven once the signal gains speed or turns like the phone, once the velocities agree above 5 m/s for `4 s`, or after 3 `OSNMA` passes. Without any of that it counts as proven after `5 min`, or `30 min` if there was an attack. A phone that slept is treated like one that starts.
 
 ### Tunnel exit
 
@@ -370,7 +371,7 @@ sequenceDiagram
 
     Note over S,K: t = 20s..80s (Tunnel Blackout)
     S->>E: IMU 100 Hz + Baro 10 Hz (no GNSS)
-    E->>K: propagate_imu + 10 Hz NHC + update_baro_height
+    E->>K: propagate_imu + averaged NHC + update_baro_height
     E->>F: on_tick (dt > 2s)
     F-->>E: JammedDenied (DeadReckoningTunnel, HPL grows honestly)
 
@@ -457,7 +458,7 @@ A Rust host with a fixed device can set `EngineConfig::mount` (rotation from pho
 
 ### Non-Holonomic Constraints (NHC) — Finite-Difference Verified
 
-At 10 Hz (decimated to avoid over-tightening covariance), imposing zero lateral and vertical rear-axle velocity ($`S_{yz}`$ selects rows $`y, z`$):
+Imposing zero lateral and vertical rear-axle velocity ($`S_{yz}`$ selects rows $`y, z`$):
 
 ```math
 \mathbf{z}_{\text{NHC}} = \mathbf{0} = S_{yz}\left(R_{VP} R_{NP}^\top \mathbf{v}_P^N - \big[R_{VP}(\boldsymbol{\omega}_m - \mathbf{b}_g - \mathbf{b}_{g,\text{TCO}})\big]_\times \mathbf{r}_{V\to P}^V\right) + \boldsymbol{\nu}_{\text{NHC}}
@@ -466,6 +467,8 @@ At 10 Hz (decimated to avoid over-tightening covariance), imposing zero lateral 
 ```math
 \mathbf{H}_{\text{NHC}} = S_{yz}\Big[\underbrace{\hat{R}_{VP}\hat{R}_{NP}^\top}_{\partial/\partial\delta\mathbf{v}}, \quad  \quad \underbrace{\hat{R}_{VP}[\hat{\mathbf{v}}_P^P]_\times}_{\partial/\partial\delta\boldsymbol{\theta}}, \quad  \quad \underbrace{-[\hat{\mathbf{r}}]_\times\hat{R}_{VP}}_{\partial/\partial\delta\mathbf{b}_g}, \quad  \quad \underbrace{-\hat{R}_{VP}[\hat{\mathbf{v}}_P^P]_\times - [\hat{\mathbf{r}}]_\times\hat{R}_{VP}[\hat{\boldsymbol{\omega}}]_\times}_{\partial/\partial\delta\boldsymbol{\phi}_{VP}}\Big]
 ```
+
+A car body rocks on its springs one to two times a second. At each instant that looks like a car whose nose swings while nothing moves the way it points, which only a standing car can do, so without GNSS the speed would shrink. The constraint is therefore averaged over `2 s`, fading in and out, in two overlapping windows. Each is applied when it ends, so once a second.
 
 Verified against central finite differences (`< 1e-6` unit test in `gekkzero-core`). Guarded by mount-invariant vertical shock gating ($`\big|\|\hat{\mathbf{f}}\| - g\big| \le 4.0\text{ m/s}^2`$) and dynamic slip/bank/brake-dip/roughness noise scaling. Off below `1.5 m/s`, above $`4\text{ m/s}^2`$ of lateral acceleration, while the phone is handled, and until heading and mounting are known.
 
@@ -509,8 +512,8 @@ Independent layers each look at a different physical observable. Layer 6 combine
 | **0** | Provenance & Clock | All / `RawGnss` | Mock flags, TLS/UTC delta, **exact `i128` Android `GnssClock`** ($`t_{\text{GNSS}} = T - (\text{FullBias} + \text{Bias})`$), hardware discontinuity resets, non-vetoed teleport speed check (`> 300 m/s`, `> 350 m/s` after outages `>= 5 s`), Galileo `OSNMA` |
 | **1** | RF Physical Layer | `RawGnss` | **2D $`(\Delta\text{AGC}, \Delta C/N_0)`$ region classifier** (broadband jam, CW/notched jam, overpower spoof, urban blockage, ambiguous carry-off; a change of input power alone is only a hint) + non-attenuated cross-SV fading correlation $`\bar{\rho}`$ |
 | **2** | Measurement Domain | `RawGnss` | Checks statistics that the host computes: post-fit RAIM ($`\text{dof} \ge 2`$), corrected Solution Separation ($`P_B - P_A`$), synthetic-low RAIM streak |
-| **3** | Filter Innovation | All | Pre-fit Mahalanobis NIS $`\nu^\top S^{-1} \nu \sim \chi^2_3`$, `9×` $`R_k`$ inflation in multipath |
-| **4** | Ramp-Off Carry-Off | All | Two staggered **frozen-bias `ShadowPropagator`s** ($`L \le 12\text{ s}`$, or `24 s` while a suspicion builds up in multipath; velocity residuals $`O(L)`$ instead of $`O(L^3)`$ position) + two-sided AR(1)-whitened CUSUM ($`\rho = 0.25, k = 0.5, h = 9.0`$, or `5.0` with a radio hint); learns by how much the receiver's velocity lags |
+| **3** | Filter Innovation | All | Pre-fit Mahalanobis NIS $`\nu^\top S^{-1} \nu \sim \chi^2_3`$, `9×` $`R_k`$ inflation in multipath. A refused velocity makes the gate for the next one narrower. While a signal gets less accurate, its velocity counts for less |
+| **4** | Ramp-Off Carry-Off | All | Two staggered **frozen-bias `ShadowPropagator`s** ($`L \le 12\text{ s}`$, or `24 s` while a suspicion builds up in multipath; velocity residuals $`O(L)`$ instead of $`O(L^3)`$ position) + two-sided AR(1)-whitened CUSUM ($`\rho = 0.25, k = 0.5, h = 9.0`$, or `5.0` with a radio hint, and more while a signal gets less accurate); learns by how much the receiver's velocity lags. A **second filter without GNSS** exposes slow pulls: a step of the velocity that the phone did not feel, and that still leads away from this filter after `25 s`. Before the heading is known, a signal that drives off without the phone |
 | **5** | Physical Cross-Checks | All | Standstill conflict (only a rest that GNSS itself confirmed before; transit-flagged safe), climb of the last 1–2 minutes by GNSS against the barometer, Cell/Wi-Fi coarse anchor |
 | **6** | Evidence Fusion | All | **Layer bitmask** (prevents L1+L5 dual-band double-counting) + clipped log-odds accumulator + hysteresis FSM |
 
@@ -539,7 +542,7 @@ Independent layers each look at a different physical observable. Layer 6 combine
 | [`gekkzero-graphc`](crates/gekkzero-graphc) | Offline `.ggtile` v2 compiler (one tile per archive), topology QA checker, Dubai stacked-deck/fork corridor generator, `inspect` command | `std` |
 | [`gekkzero-replay`](crates/gekkzero-replay) | **MCAP (`0.26.0`)** trace writer/reader (`gekkzero.v1.raw`), 9 synthetic Dubai scenarios & scorecard | `std` |
 | [`gekkzero-cli`](crates/gekkzero-cli) | `gekkzero` CLI (`bench`, `record-mcap`, `inspect-mcap`, `replay`) + zero-alloc test (first fix, outage, spoof, recovery) | `std` |
-| [`gekkzero-wasm`](crates/gekkzero-wasm) | Zero-bundler `#![no_std]` `wasm32-unknown-unknown` `cdylib` (**47.3 KiB gz**, `unreachable()` panic trap, `+atomics` guard) | `cdylib` |
+| [`gekkzero-wasm`](crates/gekkzero-wasm) | Zero-bundler `#![no_std]` `wasm32-unknown-unknown` `cdylib` (**54.4 KiB gz**, `unreachable()` panic trap, `+atomics` guard) | `cdylib` |
 
 *Binary ABI sizes (verified with `clang -std=c11` + `rustc` on `aarch64-apple-darwin` & `x86_64-linux-gnu`):* `ImuSample = 64 B` · `BaroSample = 24 B` · `GnssFix = 72 B` · `RawGnssSummary = 96 B` · `PositionSolution = 200 B`.
 
@@ -549,17 +552,32 @@ Reproduce locally with `cargo run --release -p gekkzero-cli -- bench --verify-de
 
 | Scenario | ATE 2D (m) | Max (m) | Tunnel Exit (m) | TTD (s) | False Spoofs | Jam / MP | Tick p99 (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
-| `clean_highway` | **0.93** | 2.41 | — | — | **0** | `-/-` | 34.3 |
-| `dubai_marina_multipath` | **1.36** | 2.71 | — | — | **0** | `-/M` | 33.1 |
-| `shindagha_tunnel_60s` *(graph-free)* | 8.39 | 15.17 | 13.9 | — | **0** | `J/-` | 26.8 |
-| `spoof_teleport_5km` | 6.21 | 16.65 | — | **1.0** | **0** | `-/-` | 27.3 |
-| `spoof_frog_boil_2mps` *(3.5 m/s ramp)* | 5.38 | 15.27 | — | **1.0** | **0** | `-/-` | 28.4 |
-| `broadband_jammer` | 4.59 | 12.46 | — | — | **0** | `J/-` | 27.9 |
-| `urban_stop_and_go` | **0.80** | 3.27 | — | — | **0** | `-/-` | 36.3 |
-| `urban_portrait_mount` *(tilted phone)* | **0.80** | 3.26 | — | — | **0** | `-/-` | 36.7 |
-| `urban_app_suspended` *(no data for 10 s)* | **0.86** | 3.27 | — | — | **0** | `J/-` | 36.6 |
+| `clean_highway` | **0.85** | 2.40 | — | — | **0** | `-/-` | 54.8 |
+| `dubai_marina_multipath` | **3.18** | 6.80 | — | — | **0** | `-/M` | 55.8 |
+| `shindagha_tunnel_60s` *(graph-free)* | 4.50 | 10.26 | 7.3 | — | **0** | `J/-` | 55.3 |
+| `spoof_teleport_5km` | 4.06 | 9.67 | — | **1.0** | **0** | `-/-` | 54.7 |
+| `spoof_frog_boil_2mps` *(3.5 m/s ramp)* | 3.02 | 6.35 | — | **1.0** | **0** | `-/-` | 50.7 |
+| `broadband_jammer` | 3.78 | 9.62 | — | — | **0** | `J/-` | 54.5 |
+| `urban_stop_and_go` | **0.72** | 3.23 | — | — | **0** | `-/-` | 76.3 |
+| `urban_portrait_mount` *(tilted phone)* | **0.71** | 3.23 | — | — | **0** | `-/-` | 76.3 |
+| `urban_app_suspended` *(no data for 10 s)* | **0.86** | 3.23 | — | — | **0** | `J/-` | 76.4 |
 
 *Bit-exact replay determinism: **PASS** · Heap allocations in the engine, from first fix through outage, spoof and recovery: **0** · Tick times depend on the machine · The error never exceeded `hpl_m` or `vpl_m` where the engine vouched for them · The first six scenarios set `EngineConfig::mount`; in the `urban_*` ones the engine finds the mounting · Simulated sensors are cleaner than a phone's: `shindagha_tunnel_60s` runs graph-free and still stays far below the drift budget of a real phone in [RFC-0001 §8](docs/RFC-0001.md). Real-world RTK Dubai drive logs are the next benchmark milestone.*
+
+### On recorded drives
+
+Four drives through Hong Kong from the [UrbanNav dataset](https://github.com/IPNL-POLYU/UrbanNavDataset), a Xiaomi 8's motion sensors with a u-blox F9P receiver, against a survey-grade reference. The pass marks were fixed in advance, and Deep and Harsh were not opened before the engine was finished:
+
+| Drive | Without GNSS for | Error then | Holding the last fix | False alarms |
+| --- | ---: | ---: | ---: | ---: |
+| Cross-Harbour Tunnel | 152 s | 202 m | 1,798 m | 0 |
+| Medium-Urban | 3 × 60 s | 3 m | 286 m | 1 |
+| Deep-Urban *(held out)* | 6 × 60 s | 5 m | 106 m | 0 |
+| Harsh-Urban *(held out)* | 9 × 60 s | 18 m | 85 m | 3 |
+
+With the receivers of other phones false alarms are more frequent and a few runs go far astray. With three poor receivers the engine fails. All 144 runs, the failures and how to repeat them: [`bench/urbannav`](bench/urbannav/README.md).
+
+On 30 recordings of Pixel phones (Google, 14.9 h), 22 pulls of 2 m/s added by software were caught in time and 8 were not, with a false alarm in 6 recordings. In 8 real attacks from Jammertest 2025, with simulated motion of a phone in a hand, the false position was never shown as `Nominal`. No attack on a moving car has been tested, and pulls that begin gently are mostly missed: [`bench/spoofing`](bench/spoofing/README.md).
 
 ## Integration
 

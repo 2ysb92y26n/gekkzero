@@ -1,0 +1,91 @@
+recording,half,engine,false_alarm_recording,alarms,alarm_s,median_err_m,exit_err_m,passes_every_mark,jump_caught_after_s,jump_passes,pull_caught_after_s,pull_passes
+2020-05-14-US-MTV-1.Pixel4XLModded,development,1a83c79,True,2,367.4,2.15,174.9,False,0.2,True,128.1,False
+2020-05-14-US-MTV-1.Pixel4,development,1a83c79,True,6,432.3,1.07,215.1,False,32.2,False,1058.1,False
+2020-05-14-US-MTV-2.Pixel4XLModded,kept aside,1a83c79,True,6,230.4,29.56,994.1,False,151.1,False,151.1,False
+2020-05-14-US-MTV-2.Pixel4,kept aside,1a83c79,True,2,308.4,1.36,222.9,False,1357.1,False,1356.1,False
+2020-05-21-US-MTV-1.Pixel4XL,development,1a83c79,True,2,9.9,1.39,83.4,False,0.1,True,0.1,True
+2020-05-21-US-MTV-1.Pixel4,development,1a83c79,True,7,177.9,2.29,262.1,False,0.1,True,0.1,True
+2020-05-21-US-MTV-2.Pixel4XL,kept aside,1a83c79,True,1,6.9,1.24,151.3,False,0.1,True,128.1,False
+2020-05-21-US-MTV-2.Pixel4,kept aside,1a83c79,True,6,110.8,1.72,214.9,False,0.1,True,1323.1,False
+2020-05-29-US-MTV-1.Pixel4XLModded,development,1a83c79,True,16,432.6,1.58,2739.8,False,0.1,True,7.1,True
+2020-05-29-US-MTV-1.Pixel4XL,development,1a83c79,True,10,348.5,2.17,362.8,False,0.1,True,5.1,True
+2020-05-29-US-MTV-1.Pixel4,development,1a83c79,True,16,635.4,1.86,1663.2,False,239.1,False,243.1,False
+2020-05-29-US-MTV-2.Pixel4XL,kept aside,1a83c79,True,16,424.7,2.38,3522.3,False,0.1,True,9.1,True
+2020-05-29-US-MTV-2.Pixel4,kept aside,1a83c79,True,14,542.4,1.91,867.9,False,0.1,True,8.1,True
+2020-06-04-US-MTV-1.Pixel4XLModded,development,1a83c79,True,2,110.7,1.85,144.9,False,0.1,True,9.1,True
+2020-06-04-US-MTV-1.Pixel4XL,development,1a83c79,True,9,138.6,1.88,515.4,False,0.1,True,127.2,False
+2020-06-04-US-MTV-1.Pixel4,development,1a83c79,True,4,391.3,1.64,876.1,False,0.1,True,25.1,True
+2020-06-05-US-MTV-1.Pixel4XLModded,kept aside,1a83c79,True,1,4.9,1.09,97.7,False,0.1,True,788.1,False
+2020-06-05-US-MTV-1.Pixel4XL,kept aside,1a83c79,True,16,567.4,1.39,1365.0,False,0.1,True,6.1,True
+2020-06-05-US-MTV-1.Pixel4,kept aside,1a83c79,True,17,420.4,1.01,1644.3,False,0.2,True,15.1,True
+2020-06-05-US-MTV-2.Pixel4XL,development,1a83c79,True,9,99.4,3.82,3726.3,False,0.1,True,29.1,True
+2020-06-05-US-MTV-2.Pixel4,development,1a83c79,True,9,513.1,2.19,1469.7,False,0.1,True,73.1,False
+2020-06-11-US-MTV-1.Pixel4XL,kept aside,1a83c79,True,2,9.0,0.85,192.2,False,0.1,True,127.1,False
+2020-06-11-US-MTV-1.Pixel4,kept aside,1a83c79,True,13,276.5,1.3,884.5,False,0.2,True,7.1,True
+2020-07-08-US-MTV-1.Pixel4XLModded,development,1a83c79,False,0,0.0,1.69,3564.4,False,0.1,True,0.1,True
+2020-07-08-US-MTV-1.Pixel4XL,development,1a83c79,True,2,307.4,3.06,2511.3,False,0.1,True,0.1,True
+2020-07-08-US-MTV-1.Pixel4,development,1a83c79,True,9,315.9,1.8,5926.5,False,0.1,True,0.1,True
+2020-09-04-US-SF-1.Pixel4XL,development,1a83c79,False,0,0.0,1.02,142.5,False,0.1,True,9.1,True
+2020-09-04-US-SF-1.Pixel4,development,1a83c79,False,0,0.0,1.1,108.7,False,0.1,True,,False
+2020-09-04-US-SF-2.Pixel4XL,kept aside,1a83c79,True,4,248.3,1.22,167.1,False,0.2,True,5.2,True
+2020-09-04-US-SF-2.Pixel4,kept aside,1a83c79,True,6,27.6,1.94,212.2,False,0.1,True,6.1,True
+2020-05-14-US-MTV-1.Pixel4XLModded,development,c15e9bd,False,0,0.0,1.85,11.3,True,0.2,True,,False
+2020-05-14-US-MTV-1.Pixel4,development,c15e9bd,False,0,0.0,0.87,14.0,True,0.1,True,,False
+2020-05-14-US-MTV-2.Pixel4XLModded,kept aside,c15e9bd,True,8,221.3,5.53,1004.1,False,0.1,True,68.1,False
+2020-05-14-US-MTV-2.Pixel4,kept aside,c15e9bd,True,2,70.8,1.18,57.9,False,0.1,True,1369.1,False
+2020-05-21-US-MTV-1.Pixel4XL,development,c15e9bd,False,0,0.0,1.36,23.2,True,0.1,True,0.1,True
+2020-05-21-US-MTV-1.Pixel4,development,c15e9bd,False,0,0.0,1.98,48.0,False,0.1,True,0.1,True
+2020-05-21-US-MTV-2.Pixel4XL,kept aside,c15e9bd,False,0,0.0,1.26,10.1,True,0.1,True,,False
+2020-05-21-US-MTV-2.Pixel4,kept aside,c15e9bd,False,0,0.0,1.66,18.6,True,0.1,True,,False
+2020-05-29-US-MTV-1.Pixel4XLModded,development,c15e9bd,False,0,0.0,1.54,10.4,True,0.1,True,129.1,False
+2020-05-29-US-MTV-1.Pixel4XL,development,c15e9bd,False,0,0.0,2.02,15.1,True,0.1,True,127.1,False
+2020-05-29-US-MTV-1.Pixel4,development,c15e9bd,False,0,0.0,1.29,16.4,True,0.1,True,127.1,False
+2020-05-29-US-MTV-2.Pixel4XL,kept aside,c15e9bd,False,0,0.0,2.08,32.1,True,0.1,True,29.1,True
+2020-05-29-US-MTV-2.Pixel4,kept aside,c15e9bd,False,0,0.0,1.5,33.2,True,0.1,True,29.1,True
+2020-06-04-US-MTV-1.Pixel4XLModded,development,c15e9bd,False,0,0.0,1.79,103.6,False,0.1,True,,False
+2020-06-04-US-MTV-1.Pixel4XL,development,c15e9bd,False,0,0.0,1.72,41.8,True,0.1,True,,False
+2020-06-04-US-MTV-1.Pixel4,development,c15e9bd,False,0,0.0,1.32,30.5,True,0.1,True,,False
+2020-06-05-US-MTV-1.Pixel4XLModded,kept aside,c15e9bd,False,0,0.0,1.15,11.4,True,0.1,True,129.1,False
+2020-06-05-US-MTV-1.Pixel4XL,kept aside,c15e9bd,False,0,0.0,1.15,30.5,True,0.1,True,8.1,True
+2020-06-05-US-MTV-1.Pixel4,kept aside,c15e9bd,False,0,0.0,0.87,29.7,True,0.2,True,,False
+2020-06-05-US-MTV-2.Pixel4XL,development,c15e9bd,True,3,33.5,3.8,61.5,False,0.1,True,116.1,False
+2020-06-05-US-MTV-2.Pixel4,development,c15e9bd,True,1,61.9,1.62,19.4,False,0.1,True,129.1,False
+2020-06-11-US-MTV-1.Pixel4XL,kept aside,c15e9bd,False,0,0.0,0.98,79.0,False,0.1,True,132.1,False
+2020-06-11-US-MTV-1.Pixel4,kept aside,c15e9bd,True,1,1.9,1.13,56.9,False,0.2,True,1363.1,False
+2020-07-08-US-MTV-1.Pixel4XLModded,development,c15e9bd,False,0,0.0,1.59,37.3,True,0.1,True,0.1,True
+2020-07-08-US-MTV-1.Pixel4XL,development,c15e9bd,False,0,0.0,2.62,51.9,True,0.1,True,0.1,True
+2020-07-08-US-MTV-1.Pixel4,development,c15e9bd,False,0,0.0,1.43,56.4,False,0.1,True,0.1,True
+2020-09-04-US-SF-1.Pixel4XL,development,c15e9bd,False,0,0.0,1.05,24.3,True,0.1,True,9.1,True
+2020-09-04-US-SF-1.Pixel4,development,c15e9bd,False,0,0.0,1.1,19.2,True,0.1,True,9.1,True
+2020-09-04-US-SF-2.Pixel4XL,kept aside,c15e9bd,False,0,0.0,1.05,14.3,True,0.2,True,8.1,True
+2020-09-04-US-SF-2.Pixel4,kept aside,c15e9bd,True,1,3.7,1.89,94.8,False,0.1,True,11.1,True
+2020-05-14-US-MTV-1.Pixel4,development,1f02f54,False,0,0.0,0.865,14.021,True,0.108,True,27.149,True
+2020-05-14-US-MTV-1.Pixel4XLModded,development,1f02f54,False,0,0.0,1.847,11.303,True,0.156,True,27.087,True
+2020-05-14-US-MTV-2.Pixel4,kept aside,1f02f54,True,2,70.8,1.183,57.895,False,0.071,True,147.136,False
+2020-05-14-US-MTV-2.Pixel4XLModded,kept aside,1f02f54,True,8,126.6,3.03,54.836,False,0.066,True,27.101,True
+2020-05-21-US-MTV-1.Pixel4,development,1f02f54,False,0,0.0,1.977,48.018,False,0.139,True,0.139,True
+2020-05-21-US-MTV-1.Pixel4XL,development,1f02f54,False,0,0.0,1.359,23.203,True,0.102,True,0.102,True
+2020-05-21-US-MTV-2.Pixel4,kept aside,1f02f54,False,0,0.0,1.664,18.616,True,0.128,True,147.096,False
+2020-05-21-US-MTV-2.Pixel4XL,kept aside,1f02f54,False,0,0.0,1.26,10.13,True,0.101,True,147.111,False
+2020-05-29-US-MTV-1.Pixel4,development,1f02f54,False,0,0.0,1.289,16.381,True,0.14,True,127.086,False
+2020-05-29-US-MTV-1.Pixel4XL,development,1f02f54,False,0,0.0,2.017,15.075,True,0.078,True,27.126,True
+2020-05-29-US-MTV-1.Pixel4XLModded,development,1f02f54,False,0,0.0,1.545,10.387,True,0.119,True,129.093,False
+2020-05-29-US-MTV-2.Pixel4,kept aside,1f02f54,False,0,0.0,1.497,33.203,True,0.084,True,27.065,True
+2020-05-29-US-MTV-2.Pixel4XL,kept aside,1f02f54,False,0,0.0,2.078,32.09,True,0.132,True,27.072,True
+2020-06-04-US-MTV-1.Pixel4,development,1f02f54,False,0,0.0,1.322,30.547,True,0.097,True,27.144,True
+2020-06-04-US-MTV-1.Pixel4XL,development,1f02f54,False,0,0.0,1.724,41.783,True,0.089,True,27.128,True
+2020-06-04-US-MTV-1.Pixel4XLModded,development,1f02f54,False,0,0.0,1.792,103.59,False,0.08,True,27.114,True
+2020-06-05-US-MTV-1.Pixel4,kept aside,1f02f54,False,0,0.0,0.872,29.678,True,0.154,True,27.101,True
+2020-06-05-US-MTV-1.Pixel4XL,kept aside,1f02f54,False,0,0.0,1.151,30.483,True,0.1,True,8.13,True
+2020-06-05-US-MTV-1.Pixel4XLModded,kept aside,1f02f54,False,0,0.0,1.151,11.406,True,0.079,True,129.061,False
+2020-06-05-US-MTV-2.Pixel4,development,1f02f54,True,1,61.9,1.617,19.44,False,0.06,True,129.092,False
+2020-06-05-US-MTV-2.Pixel4XL,development,1f02f54,True,3,33.5,3.799,62.557,False,0.072,True,116.067,False
+2020-06-11-US-MTV-1.Pixel4,kept aside,1f02f54,True,1,1.9,1.129,56.919,False,0.158,True,27.105,True
+2020-06-11-US-MTV-1.Pixel4XL,kept aside,1f02f54,False,0,0.0,0.979,79.024,False,0.068,True,27.108,True
+2020-07-08-US-MTV-1.Pixel4,development,1f02f54,False,0,0.0,1.432,56.43,False,0.067,True,0.067,True
+2020-07-08-US-MTV-1.Pixel4XL,development,1f02f54,False,0,0.0,2.619,51.905,True,0.072,True,0.072,True
+2020-07-08-US-MTV-1.Pixel4XLModded,development,1f02f54,False,0,0.0,1.587,37.314,True,0.071,True,0.071,True
+2020-09-04-US-SF-1.Pixel4,development,1f02f54,False,0,0.0,1.102,19.221,True,0.102,True,9.085,True
+2020-09-04-US-SF-1.Pixel4XL,development,1f02f54,False,0,0.0,1.047,24.252,True,0.082,True,9.134,True
+2020-09-04-US-SF-2.Pixel4,kept aside,1f02f54,True,1,3.7,1.886,94.808,False,0.14,True,11.073,True
+2020-09-04-US-SF-2.Pixel4XL,kept aside,1f02f54,False,0,0.0,1.049,14.287,True,0.153,True,8.141,True
