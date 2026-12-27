@@ -1268,7 +1268,12 @@ impl GekkZeroEngine {
         ev.unresolved = if ev.hard_veto {
             self.track.is_accused(g.mono_ns)
         } else {
-            self.track.follow(point, contradicted)
+            let followed = self.track.follow(point, contradicted);
+            if followed.left_accused {
+                self.pull_watch.judge_afresh();
+                self.anti_spoof.reset_cusum();
+            }
+            followed.unresolved
         };
 
         let state_before = self.fsm.state;
@@ -2979,6 +2984,66 @@ mod tests {
             trip.position_error = Vec3::ZERO;
             trip.drive(40.0, 0.0, |_| {});
             assert_nominal(trip.eng.last_solution());
+        }
+    }
+
+    /// Detectors that add up or average keep the evidence of a pull for some seconds. It must not be
+    /// held against the true signal that comes back, however long the pull has lasted.
+    #[test]
+    fn the_true_signal_is_trusted_again_after_a_pull_of_any_length() {
+        for pull in [5.0, 6.5] {
+            for pulled_s in [10, 28, 35, 50] {
+                let mut trip = Trip::new(15.0);
+                trip.velocity_noise = 0.3;
+                // Even driving, so that dead reckoning drifts as it does on a motorway.
+                let second = |trip: &mut Trip| {
+                    trip.drive(1.0, 0.0, |_| {});
+                    trip.position_error = trip.position_error + trip.velocity(trip.spoofed_speed);
+                    trip.eng.last_solution().integrity
+                };
+                for s in 0..60 {
+                    trip.be_pulled(s);
+                }
+                trip.spoofed_speed = pull;
+                let mut confirmed = false;
+                for _ in 0..pulled_s {
+                    confirmed |= second(&mut trip) == IntegrityState::ConfirmedSpoof;
+                }
+                assert!(confirmed, "{pull} m/s for {pulled_s} s");
+                trip.spoofed_speed = 0.0;
+                trip.position_error = Vec3::ZERO;
+                for _ in 0..30 {
+                    second(&mut trip);
+                }
+                let sol = trip.eng.last_solution();
+                assert_eq!(
+                    trip.eng.fsm.state,
+                    IntegrityState::Nominal,
+                    "{pull} m/s for {pulled_s} s: {sol:?}"
+                );
+                assert!(trip.horizontal_error() < 10.0, "{sol:?}");
+            }
+        }
+    }
+
+    /// A pull does not end because its position hops on, or because it slows down a little.
+    #[test]
+    fn a_pull_that_jumps_stays_accused() {
+        for (hop, slower) in [(120.0, 5.0), (0.0, 3.5), (120.0, 3.5)] {
+            let mut trip = Trip::new(15.0);
+            for s in 0..60 {
+                trip.be_pulled(s);
+            }
+            trip.spoofed_speed = 5.0;
+            for s in 60..100 {
+                trip.be_pulled(s);
+            }
+            trip.position_error = trip.position_error + trip.velocity(hop);
+            trip.spoofed_speed = slower;
+            for s in 100..160 {
+                let state = trip.be_pulled(s);
+                assert_eq!(state, IntegrityState::ConfirmedSpoof, "{hop} {slower} {s}");
+            }
         }
     }
 
