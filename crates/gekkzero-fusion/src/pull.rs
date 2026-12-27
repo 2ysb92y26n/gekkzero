@@ -65,9 +65,21 @@ struct Case {
     step: f64,
     /// Lead of the signal over the reference when the case was opened (m).
     lead: Vec3,
-    /// Excess speed of the signal, averaged.
+    /// Excess speed of the signal, averaged, and the same before the last fix.
     excess: Vec3,
+    previous_excess: Vec3,
     proven: bool,
+    retrial: Option<Retrial>,
+}
+
+/// The signal has jumped, and its next fixes decide whether it still pulls.
+#[derive(Clone, Copy, Debug)]
+struct Retrial {
+    /// Averaged excess speed before the jump.
+    before: Vec3,
+    /// Sum of the excess speeds since, and their number.
+    sum: Vec3,
+    fixes: usize,
 }
 
 impl Case {
@@ -75,6 +87,14 @@ impl Case {
         let along = (excess.x * self.direction.x + excess.y * self.direction.y) / self.step;
         let across = (excess.y * self.direction.x - excess.x * self.direction.y) / self.step;
         (ALONG[0]..ALONG[1]).contains(&along) && across.abs() < ACROSS
+    }
+
+    /// Whether the signal has taken back its step. This does not depend on how far the reference itself
+    /// has drifted since.
+    fn is_taken_back(&self, before: Vec3, after: Vec3) -> bool {
+        let change = after - before;
+        let along = (change.x * self.direction.x + change.y * self.direction.y) / self.step;
+        1.0 + along < ALONG[0]
     }
 }
 
@@ -170,6 +190,30 @@ impl PullWatch {
         }
     }
 
+    /// The signal has just jumped to another track. That the old one ran away says nothing about the new
+    /// one, which stays accused only if it runs away by itself.
+    pub fn judge_afresh(&mut self) {
+        match &mut self.case {
+            Some(case) if case.proven => {
+                case.retrial = Some(Retrial {
+                    before: case.previous_excess,
+                    sum: Vec3::ZERO,
+                    fixes: 0,
+                });
+            }
+            Some(_) => {}
+            None => self.forget_step(),
+        }
+    }
+
+    /// Only the last fix can be the start of another step.
+    fn forget_step(&mut self) {
+        if let Some(last) = self.len.checked_sub(1) {
+            self.recent.swap(0, last);
+            self.len = 1;
+        }
+    }
+
     pub fn change_frame(&mut self, to_new_frame: impl Fn(Vec3) -> Vec3, rot: Mat3) {
         if self.is_active() {
             let p = to_new_frame(self.reference.p);
@@ -187,7 +231,7 @@ impl PullWatch {
         let pause_ns = mono_ns.saturating_sub(last_ns);
         if pause_ns < SPACING_NS {
             return match self.case {
-                Some(case) if case.proven => Pull::GoesOn,
+                Some(case) if case.proven && case.retrial.is_none() => Pull::GoesOn,
                 _ => Pull::None,
             };
         }
@@ -204,6 +248,24 @@ impl PullWatch {
         if let Some(case) = &mut self.case {
             let dt = mono_ns.saturating_sub(case.last_ns) as f64 * 1e-9;
             case.last_ns = mono_ns;
+            if let Some(mut retrial) = case.retrial.take() {
+                retrial.sum = retrial.sum + excess;
+                retrial.fixes += 1;
+                if retrial.fixes < AFTER {
+                    case.retrial = Some(retrial);
+                    return Pull::None;
+                }
+                case.excess = retrial.sum.scale(1.0 / AFTER as f64);
+                case.previous_excess = case.excess;
+                if case.holds(case.excess) && !case.is_taken_back(retrial.before, case.excess) {
+                    return Pull::GoesOn;
+                }
+                // The way back is no step away from the truth, wherever the reference has drifted.
+                self.case = None;
+                self.forget_step();
+                return Pull::None;
+            }
+            case.previous_excess = case.excess;
             case.excess = case.excess + (excess - case.excess).scale((dt / MEAN_S).min(1.0));
             let age_ns = mono_ns.saturating_sub(case.since_ns);
             if !case.holds(case.excess) {
@@ -228,7 +290,9 @@ impl PullWatch {
                 step,
                 lead,
                 excess: direction.scale(step),
+                previous_excess: direction.scale(step),
                 proven: false,
+                retrial: None,
             };
             // The step must lead away from the reference, not back to it.
             if case.holds(excess) {

@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - After an outage or an attack during which dead reckoning got too uncertain to judge a position, the position of GNSS is used at once, but reported as `RecoveryAcquisition` with the radius from before. It counts as proven when the signal moves like the phone, when dead reckoning confirms it, after three `OSNMA` passes, or after 5 minutes, and after an attack 30 minutes. A phone that is carried about but not driven therefore stays longer in `RecoveryAcquisition`.
 - The engine runs a second filter without GNSS, so an IMU sample costs about 1.8 times as much and `GekkZeroEngine` is about 7 kB larger.
 - **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameter `is_pulling`.
+- **Breaking (Rust):** `AccusedTrack::follow` returns `Followed`, which also tells that the signal has just left an accused track.
 - All benchmark digests have changed.
 - `gekkzero-graphc` writes BLAKE3 archive digests (`digest_algo = 1`) instead of the dev FNV1a-256 digest (`digest_algo = 0`). `verify_digest` still checks legacy FNV1a-256 archives.
 
@@ -35,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The heading drifted in tunnels, for the filter trusted the gyro too little, and a mounting that was not known at the entry was never found inside.
 - A pull at 2 m/s took the filter along, which then blamed its own tilt. A second filter that sees no GNSS now shows it after 25 s, and the engine goes back to where that filter is.
 - A false position that had been refused was accepted once dead reckoning had become uncertain enough, and shown as `Nominal` with a small radius.
+- After a pull of about 28 s or more the true signal could stay refused for up to 30 minutes, while dead reckoning drifted by kilometres. The averaged evidence against the pull outlived it by a fix or two and was held against the true signal, or the return of the true signal passed for a new pull. When a signal leaves an accused track, the detectors now start afresh, and a pull goes on only if the next three fixes still run away.
 - A signal that drove off gently while the phone stood was followed, if the phone had not been driven yet.
 - An accusation was cleared by a stop of the signal although the phone had been steady all along.
 - False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
