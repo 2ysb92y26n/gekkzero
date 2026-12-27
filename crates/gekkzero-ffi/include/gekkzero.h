@@ -280,7 +280,8 @@ int32_t gekkzero_engine_push_coarse_anchor(GekkZeroHandle *handle, const GekkZer
 int32_t gekkzero_engine_get_lost_samples(GekkZeroHandle *handle, uint64_t *out_refused, uint64_t *out_dropped);
 
 int32_t gekkzero_engine_set_thermal(GekkZeroHandle *handle, uint8_t thermal_state);
-/* 1 while the vehicle itself is being carried (ferry, car train, tow truck). */
+/* 1 while the vehicle itself is being carried (ferry, car train, tow truck). Always 1 on a drone or a
+ * boat, which do not move the way they point. */
 int32_t gekkzero_engine_set_transit_ambiguity(GekkZeroHandle *handle, uint8_t active);
 
 /*
