@@ -1031,6 +1031,7 @@ impl GekkZeroEngine {
                 .reset_position(self.eskf.p, Mat3::IDENTITY.scale(LOST_STD_M * LOST_STD_M));
             self.fsm.notify_restarted(epoch_ns);
             self.anti_spoof.reset_cusum();
+            self.anti_spoof.forget_fix();
             self.forget_recovery();
             self.rejected_since_ns = Some(epoch_ns);
             self.pending_continuity_break = true;
@@ -3350,26 +3351,29 @@ mod tests {
     /// After minutes of dead reckoning a phone is lost itself, and GNSS may be right.
     #[test]
     fn an_accusation_does_not_last_for_ever() {
-        let mut trip = Trip::new(0.0);
-        trip.drive(20.0, 0.0, |_| {});
-        assert!(trip.eng.last_solution().hpl_is_overbound);
-        // A car that was towed, or a deception that will not end.
-        trip.position = Vec3::new(3_000.0, 0.0, 0.0);
-        for s in 0..350 {
-            trip.drive(1.0, 0.0, |_| {});
-            let sol = trip.eng.last_solution();
-            assert_ne!(sol.integrity, IntegrityState::Nominal, "{s}");
-            // The new start is used, but not proven yet.
-            assert!(s <= 301 || sol.hpl_m > 1_000.0, "{s}: {sol:?}");
+        // A car that was towed, a deception that will not end, or the end of one that placed the car
+        // in another country.
+        for distance_m in [3_000.0, 1_000_000.0] {
+            let mut trip = Trip::new(0.0);
+            trip.drive(20.0, 0.0, |_| {});
+            assert!(trip.eng.last_solution().hpl_is_overbound);
+            trip.position = Vec3::new(distance_m, 0.0, 0.0);
+            for s in 0..350 {
+                trip.drive(1.0, 0.0, |_| {});
+                let sol = trip.eng.last_solution();
+                assert_ne!(sol.integrity, IntegrityState::Nominal, "{s}");
+                // The new start is used, but not proven yet.
+                assert!(s <= 301 || sol.hpl_m > 1_000.0, "{s}: {sol:?}");
+            }
+            assert!(trip.horizontal_error() < 3.0, "{}", trip.horizontal_error());
+            // The signal moves with the phone.
+            trip.drive(10.0, 1.5, |_| {});
+            trip.drive(10.0, 0.0, |_| {});
+            assert_nominal(trip.eng.last_solution());
+            assert!(trip.eng.last_solution().hpl_m < 50.0);
+            // In the second case the position is false, so there is no bound to promise.
+            assert!(!trip.eng.last_solution().hpl_is_overbound);
         }
-        assert!(trip.horizontal_error() < 3.0, "{}", trip.horizontal_error());
-        // The signal moves with the phone.
-        trip.drive(10.0, 1.5, |_| {});
-        trip.drive(10.0, 0.0, |_| {});
-        assert_nominal(trip.eng.last_solution());
-        assert!(trip.eng.last_solution().hpl_m < 50.0);
-        // In the second case the error is 3 km, so there is no bound to promise.
-        assert!(!trip.eng.last_solution().hpl_is_overbound);
     }
 
     #[test]

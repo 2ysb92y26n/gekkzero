@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Python bindings in [`python/`](python/README.md), with their own version and [changelog](python/CHANGELOG.md): replay of recordings, live measurements, the simulated drives, and export to NumPy and pandas. They are not on PyPI yet. The Rust crates are unchanged.
 - Property tests feed seeded random and damaged input to the tile reader, the road matcher, the trace readers and the C ABI ([#11](https://github.com/GekkGo/gekkzero/issues/11)).
 
+### Fixed
+- After a restart (`continuity_break`) fixes are no longer compared with the last position before it. A wrong first position 1,000 km away kept the genuine signal in `ConfirmedSpoof` for 49 minutes. Now it is 5 to 41 minutes, depending on how long the wrong position lasted and on the traffic.
+
 ## [0.3.0] - 2026-12-28
 
 The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-from-020) for what breaks.
