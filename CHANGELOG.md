@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives.
 - `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
 - `FejEskf::level_by` levels a phone anew.
+- `FejEskf::update_creep` holds the velocity near zero without ever claiming to know it better than it was told.
 - `gekkzero-graph`: `TileHeaderV2::verify_digest` checks BLAKE3 content digests (`digest_algo = 1`) over header metadata and length-framed sections, and `blake3_content_digest` computes them without allocation or `unsafe`.
 
 ### Changed
@@ -41,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The documents say that a drone or a boat needs `set_transit_ambiguity(true)`. Without it the engine accused the genuine signal in one of eight simulated drone flights.
 - `apply_map_match_*` no longer claims to know how far the car has come along the road, and its weight no longer depends on how often it is called. Before, errors in 120 s tunnels exceeded `hpl_m` for 26 % of the time with one call per second, and for 50 % with 50.
 - A car that stood after slow traffic could be accused, although GNSS agreed that it stood: the reference without GNSS went on drifting. It now starts anew while the car stands.
+- A car that crept at 1 to 2 km/h could pass for a standing one, and the engine was then certain that its speed was zero. That raised false suspicions in traffic jams. While GNSS is in use, it now has a say for the first 5 s: no rest begins while it measures 0.3 to 0.8 m/s, and until it has agreed for 2 s the speed only counts as known to 0.3 m/s.
 
 ## [0.2.0] - 2026-12-26
 

@@ -31,7 +31,7 @@ use crate::history::{Gain, MotionHistory};
 use crate::proof::PositionProof;
 use crate::pull::{Pull, PullWatch};
 use crate::reorder::ReorderQueue;
-use crate::rest::{RestDetector, Verdict};
+use crate::rest::{AGREEING_SPEED, RestDetector, Verdict};
 
 /// Events stamped further than this ahead of `now` come from a wrong clock.
 const MAX_FUTURE_SKEW_NS: u64 = 1_000_000_000;
@@ -530,11 +530,18 @@ impl GekkZeroEngine {
         let constrain = s.mono_ns.saturating_sub(self.last_constraint_ns) >= 100_000_000;
         if constrain && self.rest.is_still() {
             self.last_constraint_ns = s.mono_ns;
-            self.eskf.update_zupt(0.04);
-            self.eskf.update_zaru(self.motion_cue.smooth_gyro(), 0.0015);
-            if let Some(reference) = self.pull_watch.reference() {
-                reference.update_zupt(0.04);
-                reference.update_zaru(self.motion_cue.smooth_gyro(), 0.0015);
+            // Without GNSS nothing else holds the speed.
+            let certain = !self.is_aided() || self.rest.is_certain(s.mono_ns);
+            for eskf in [Some(&mut self.eskf), self.pull_watch.reference()]
+                .into_iter()
+                .flatten()
+            {
+                if certain {
+                    eskf.update_zupt(0.04);
+                } else {
+                    eskf.update_creep(AGREEING_SPEED);
+                }
+                eskf.update_zaru(self.motion_cue.smooth_gyro(), 0.0015);
             }
             if !self.eskf.heading_known {
                 let felt = self.eskf.level_accel(self.motion_cue.smooth_accel());
@@ -616,12 +623,15 @@ impl GekkZeroEngine {
     /// train at first, so at such a speed the car's constraints only serve when GNSS does not.
     fn is_carried(&self) -> bool {
         let fast = (self.context_flags & context_flags::AIRBORNE_CABIN) != 0;
-        let aided = matches!(
+        let on_ferry = (self.context_flags & context_flags::TRANSIT_AMBIGUITY) != 0;
+        on_ferry || self.flies || (fast && self.is_aided())
+    }
+
+    fn is_aided(&self) -> bool {
+        matches!(
             self.fsm.state,
             IntegrityState::Nominal | IntegrityState::DegradedMultipath
-        );
-        let on_ferry = (self.context_flags & context_flags::TRANSIT_AMBIGUITY) != 0;
-        on_ferry || self.flies || (fast && aided)
+        )
     }
 
     fn update_flight(&mut self) {
@@ -1115,6 +1125,9 @@ impl GekkZeroEngine {
                     self.pull_watch.stop();
                 }
                 Verdict::Conflict => stands = true,
+            }
+            if self.is_aided() && !vetoed {
+                self.rest.hear_gnss_speed(g.mono_ns, speed);
             }
         }
 
@@ -3532,6 +3545,23 @@ mod tests {
                     assert_ne!(sol.nav_mode, NavMode::StationaryZupt, "{sway}: {k}");
                 });
             }
+        }
+    }
+
+    /// At a slow walk it feels the same. GNSS can see it move, but not at a speed as low as its errors.
+    #[test]
+    fn a_creeping_car_is_not_certain_to_stand() {
+        for (speed, seconds, rests) in [(0.25, 2.5, true), (0.35, 4.0, false), (0.4, 4.0, false)] {
+            let mut trip = Trip::new(15.0 + speed);
+            for accel in [0.0, -1.0, 0.0, 1.0, 0.0] {
+                trip.drive(6.0, accel, |_| {});
+            }
+            trip.drive(10.0, -1.5, |_| {});
+            trip.drive(seconds, 0.0, |_| {});
+            assert_eq!(trip.eng.rest.is_resting(), rests, "{speed}");
+            let error = trip.speed_error(trip.eng.last_solution());
+            let std = libm::sqrt(trip.eng.eskf.cov[3][3]);
+            assert!(error.abs() < 2.0 * std, "{speed}: {error} +- {std}");
         }
     }
 
