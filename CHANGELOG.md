@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - After a restart (`continuity_break`) fixes are no longer compared with the last position before it. A wrong first position 1,000 km away kept the genuine signal in `ConfirmedSpoof` for 49 minutes. Now it is 5 to 41 minutes, depending on how long the wrong position lasted and on the traffic.
 - An aircraft is no longer taken for a car. It does not move the way it points, so the engine called the genuine signal false soon after take-off and lost the position.
 - The documents say that a drone or a boat needs `set_transit_ambiguity(true)`. Without it the engine accused the genuine signal in one of eight simulated drone flights.
+- `apply_map_match_*` no longer claims to know how far the car has come along the road, and its weight no longer depends on how often it is called. Before, errors in 120 s tunnels exceeded `hpl_m` for 26 % of the time with one call per second, and for 50 % with 50.
 
 ## [0.2.0] - 2026-12-26
 
