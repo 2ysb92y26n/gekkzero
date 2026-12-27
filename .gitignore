@@ -5,3 +5,4 @@
 .idea/
 .vscode/
 demo/gekkzero_wasm.wasm
+__pycache__/

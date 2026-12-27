@@ -108,6 +108,17 @@ pub struct ImuBias {
     pub gyro_std: f64,
 }
 
+/// The specific force and the turn rate of a standing car sway by less than this (1σ, m/s² and rad/s)
+/// within a second. A car that creeps in a queue sways more, even while the length of the force hardly
+/// changes.
+const MAX_SWAY_MPS2: f64 = 0.04;
+const MAX_SWAY_RAD_S: f64 = 0.0025;
+const SWAY_SAMPLES: usize = 10;
+const SWAY_SPACING_S: f64 = 0.1;
+/// No car turns faster than this (rad/s) for a quarter of a second. A pothole shakes the phone by more,
+/// but only for an instant.
+const MAX_CAR_TURN_RATE: f64 = 0.9;
+
 /// Multi-cue quietness & mount-mode detector (rejects AC/engine idle hum).
 #[derive(Clone, Copy, Debug)]
 pub struct MotionCueDetector {
@@ -116,7 +127,12 @@ pub struct MotionCueDetector {
     lp_accel_norm_mean: f64,
     lp_accel_norm_var: f64,
     hp_accel_energy: f64,
-    gyro_norm_ema: f64,
+    /// `lp_accel` and `lp_gyro` over the last second: a ring, the number of entries ever made, and the
+    /// time since the last one.
+    recent: [[Vec3; 2]; SWAY_SAMPLES],
+    recorded: usize,
+    since_recorded_s: f64,
+    sways: bool,
     quiet: bool,
     pub mount_mode: MountMode,
     initialized: bool,
@@ -136,7 +152,10 @@ impl MotionCueDetector {
             lp_accel_norm_mean: 9.8,
             lp_accel_norm_var: 0.0,
             hp_accel_energy: 0.0,
-            gyro_norm_ema: 0.0,
+            recent: [[Vec3::ZERO; 2]; SWAY_SAMPLES],
+            recorded: 0,
+            since_recorded_s: 0.0,
+            sways: true,
             quiet: false,
             mount_mode: MountMode::RigidMount,
             initialized: false,
@@ -169,17 +188,27 @@ impl MotionCueDetector {
         let hp_a = a - self.lp_accel;
         self.hp_accel_energy =
             (1.0 - alpha_fast) * self.hp_accel_energy + alpha_fast * hp_a.norm_sq();
-        let g_norm = (g - bias.gyro).norm();
-        self.gyro_norm_ema = (1.0 - alpha_fast) * self.gyro_norm_ema + alpha_fast * g_norm;
+
+        self.since_recorded_s += dt_s;
+        if self.since_recorded_s >= SWAY_SPACING_S {
+            self.since_recorded_s = 0.0;
+            self.recent[self.recorded % SWAY_SAMPLES] = [self.lp_accel, self.lp_gyro];
+            self.recorded += 1;
+            self.sways = self.recorded < SWAY_SAMPLES
+                || self.sway_var(0) >= MAX_SWAY_MPS2 * MAX_SWAY_MPS2
+                || self.sway_var(1) >= MAX_SWAY_RAD_S * MAX_SWAY_RAD_S;
+        }
 
         // Band-limited accel variance, norm close to gravity, & bias-corr gyro ≈ 0
         let grav_ok = (lp_norm - g_local).abs() < 0.35;
+        let turn_rate = (self.lp_gyro - bias.gyro).norm();
         self.quiet = grav_ok
+            && !self.sways
             && self.lp_accel_norm_var < 0.012
-            && (self.lp_gyro - bias.gyro).norm() < 0.015 + 3.0 * bias.gyro_std;
+            && turn_rate < 0.015 + 3.0 * bias.gyro_std;
 
         // Simple mount-mode classifier (protects NHC during handheld pickup!)
-        self.mount_mode = if g_norm > 0.65 || self.gyro_norm_ema > 0.55 {
+        self.mount_mode = if turn_rate > MAX_CAR_TURN_RATE {
             MountMode::HandheldDetached
         } else if self.hp_accel_energy > 4.0 {
             MountMode::VibratingMount
@@ -188,6 +217,17 @@ impl MotionCueDetector {
         };
 
         self.hp_accel_energy
+    }
+
+    /// Variance over the last second of the smoothed specific force (0) or turn rate (1).
+    fn sway_var(&self, sensor: usize) -> f64 {
+        let share = 1.0 / SWAY_SAMPLES as f64;
+        let readings = self.recent.iter().map(|r| r[sensor]);
+        let mean = readings
+            .clone()
+            .fold(Vec3::ZERO, |sum, x| sum + x)
+            .scale(share);
+        share * readings.map(|x| (x - mean).norm_sq()).sum::<f64>()
     }
 
     /// Whether the phone could be in a standing car. A smoothly rolling car is as quiet.
@@ -201,6 +241,82 @@ impl MotionCueDetector {
 
     pub fn smooth_gyro(&self) -> Vec3 {
         self.lp_gyro
+    }
+}
+
+/// Tells the time between two IMU samples. The sensor takes them at even intervals, but some hosts
+/// stamp them on arrival, up to 30 ms late. By such stamps a rattling phone would turn by degrees.
+#[derive(Clone, Copy, Debug)]
+pub struct SampleClock {
+    period_s: f64,
+    /// Number of intervals behind `period_s`.
+    samples: u32,
+    /// The last stamp minus the time told so far.
+    behind_s: f64,
+}
+
+impl SampleClock {
+    const MAX_SAMPLES: u32 = 200;
+    /// Share of the difference to the stamps that each sample makes up for.
+    const CATCH_UP: f64 = 0.05;
+    const MAX_ERROR_S: f64 = 0.04;
+
+    pub const fn new() -> Self {
+        Self {
+            period_s: 0.0,
+            samples: 0,
+            behind_s: 0.0,
+        }
+    }
+
+    /// Time (s) since the last sample, whose stamp differs by `stamped_s`.
+    pub fn tick(&mut self, stamped_s: f64) -> f64 {
+        self.samples = (self.samples + 1).min(Self::MAX_SAMPLES);
+        self.period_s += (stamped_s - self.period_s) / f64::from(self.samples);
+        self.behind_s += stamped_s;
+        let even = self.period_s + Self::CATCH_UP * (self.behind_s - self.period_s);
+        let [min, max] = [-Self::MAX_ERROR_S, Self::MAX_ERROR_S].map(|e| self.behind_s + e);
+        let dt_s = even.clamp(min, max).max(0.0);
+        self.behind_s -= dt_s;
+        dt_s
+    }
+}
+
+impl Default for SampleClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// How much less accurate than of late a signal is. Where it fades, as at the mouth of a tunnel, ever
+/// more of it comes by reflections. Those shift its velocity by more than receivers admit, but they do
+/// admit that the position gets worse.
+#[derive(Clone, Copy, Debug)]
+pub struct SignalFade {
+    /// A signal that has been poor for longer (s) is as good as it gets here.
+    memory_s: f64,
+    /// Best accuracy of the position (m) of late.
+    best_m: Option<f64>,
+}
+
+impl SignalFade {
+    pub const fn new(memory_s: f64) -> Self {
+        Self {
+            memory_s,
+            best_m: None,
+        }
+    }
+
+    /// Feed the accuracy (m) of a position, `elapsed_s` after the last one. Returns its ratio to the
+    /// best of late, at least 1.
+    pub fn observe(&mut self, h_acc_m: f64, elapsed_s: f64) -> f64 {
+        let h_acc_m = h_acc_m.max(1.0);
+        let best_m = self.best_m.map_or(h_acc_m, |best_m| {
+            let forgotten = (elapsed_s / self.memory_s).min(1.0);
+            (best_m + forgotten * (h_acc_m - best_m)).min(h_acc_m)
+        });
+        self.best_m = Some(best_m);
+        h_acc_m / best_m
     }
 }
 
@@ -277,6 +393,102 @@ impl Default for VelocityDelay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DT: f64 = 0.01;
+    const NO_BIAS: ImuBias = ImuBias {
+        accel: Vec3::ZERO,
+        gyro: Vec3::ZERO,
+        gyro_std: 0.0,
+    };
+
+    /// Feed `accel` and `gyro` (over time) for `seconds`. Returns the detector and for how long (s) it
+    /// was quiet at a stretch.
+    fn sense(
+        seconds: f64,
+        accel: impl Fn(f64) -> Vec3,
+        gyro: impl Fn(f64) -> Vec3,
+    ) -> (MotionCueDetector, f64) {
+        let mut cue = MotionCueDetector::new();
+        let (mut quiet_s, mut longest_s) = (0.0, 0.0_f64);
+        for k in 0..libm::round(seconds / DT) as u32 {
+            let t = f64::from(k) * DT;
+            // Idling engine
+            let hum = 0.05 * libm::sin(240.0 * t);
+            let force = accel(t) + Vec3::new(hum, hum, hum + 9.7897);
+            cue.update(force, gyro(t), &NO_BIAS, 9.7897, DT);
+            quiet_s = if cue.is_quiet() { quiet_s + DT } else { 0.0 };
+            longest_s = longest_s.max(quiet_s);
+        }
+        (cue, longest_s)
+    }
+
+    /// In a queue, clutch and brakes change the direction of the specific force, but hardly its length.
+    #[test]
+    fn a_creeping_car_is_not_quiet() {
+        let (_, quiet_s) = sense(10.0, |_| Vec3::ZERO, |_| Vec3::ZERO);
+        assert!(quiet_s > 8.0, "{quiet_s}");
+        for sway in [0.15, 0.4] {
+            let creep = |t| Vec3::new(sway * libm::sin(3.0 * t), 0.0, 0.0);
+            let (_, quiet_s) = sense(10.0, creep, |_| Vec3::ZERO);
+            assert!(quiet_s < 0.5, "{sway}: {quiet_s}");
+        }
+        // Nor does it steer dead straight.
+        let steer = |t| Vec3::new(0.0, 0.0, 0.012 * libm::sin(2.0 * t));
+        let (_, quiet_s) = sense(10.0, |_| Vec3::ZERO, steer);
+        assert!(quiet_s < 1.0, "{quiet_s}");
+    }
+
+    #[test]
+    fn a_pothole_is_not_a_hand() {
+        let turn = |rate, seconds| {
+            let gyro = move |t| Vec3::new(if t > 5.0 { rate } else { 0.0 }, 0.0, 0.0);
+            sense(5.0 + seconds, |_| Vec3::ZERO, gyro).0.mount_mode
+        };
+        assert_eq!(turn(4.0, 0.03), MountMode::RigidMount);
+        assert_eq!(turn(1.5, 0.5), MountMode::HandheldDetached);
+        // The tightest bend of a car
+        assert_eq!(turn(0.7, 2.0), MountMode::RigidMount);
+    }
+
+    #[test]
+    fn samples_are_evenly_spaced_whenever_they_arrive() {
+        const PERIOD: f64 = 0.01;
+        // Up to 9 ms late
+        let arrival = |k: u32| {
+            let share = f64::from(k.wrapping_mul(2_654_435_761) >> 20) / 4096.0;
+            PERIOD * (f64::from(k) + 0.9 * share)
+        };
+        let mut clock = SampleClock::new();
+        let mut told = arrival(0);
+        for k in 1..2_000 {
+            let stamped = arrival(k) - arrival(k - 1);
+            let dt = clock.tick(stamped);
+            told += dt;
+            assert!((told - arrival(k)).abs() < 2.0 * PERIOD, "{k}: {told}");
+            assert!(k < 300 || (dt - PERIOD).abs() < 0.1 * PERIOD, "{k}: {dt}");
+        }
+        // The sensor may change its rate.
+        for _ in 0..1_000 {
+            clock.tick(0.02);
+        }
+        assert!((clock.tick(0.02) - 0.02).abs() < 1e-4, "{clock:?}");
+    }
+
+    #[test]
+    fn a_fading_signal_is_told_from_a_poor_one() {
+        let mut fade = SignalFade::new(30.0);
+        for _ in 0..10 {
+            assert_eq!(fade.observe(2.0, 1.0), 1.0);
+        }
+        assert!(fade.observe(8.0, 1.0) > 3.0);
+        for _ in 0..120 {
+            fade.observe(8.0, 1.0);
+        }
+        assert!(fade.observe(8.0, 1.0) < 1.1);
+        assert_eq!(fade.observe(4.0, 1.0), 1.0);
+        // Nor does anyone remember the signal before a long tunnel.
+        assert_eq!(fade.observe(20.0, 60.0), 1.0);
+    }
 
     #[test]
     fn the_delay_of_a_receiver_is_learned() {
