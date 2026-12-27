@@ -52,6 +52,17 @@ impl TrackPoint {
     }
 }
 
+/// What a fix means for the track of the signal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Followed {
+    /// Nothing contradicts this fix, but nothing speaks for it either: it goes on with a contradicted
+    /// track, or it has just jumped, and one side of a jump is false.
+    pub unresolved: bool,
+    /// The signal has just jumped away from an accused track. Detectors that add up or average over
+    /// several fixes still hold the evidence against that track, and have to start afresh.
+    pub left_accused: bool,
+}
+
 /// The track of the signal, and whether the motion of the vehicle has contradicted it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AccusedTrack {
@@ -83,9 +94,10 @@ impl AccusedTrack {
 
     /// Follow the signal to the next fix.
     ///
-    /// `true` means that nothing contradicts this fix, but nothing speaks for it either: it goes on
-    /// with a contradicted track, or it has just jumped, and one side of a jump is false.
-    pub fn follow(&mut self, fix: TrackPoint, contradicted: bool) -> bool {
+    /// What was held against an accused track must not be held against the one that follows it: see
+    /// [`Followed::left_accused`].
+    pub fn follow(&mut self, fix: TrackPoint, contradicted: bool) -> Followed {
+        let was_accused = self.is_accused(fix.mono_ns);
         let jumped = self.last.is_some_and(|last| !last.leads_to(&fix));
         self.last = Some(fix);
         let [stop, go] = Self::STOP_AND_GO;
@@ -105,7 +117,10 @@ impl AccusedTrack {
             self.contradicted_ns = None;
         }
         let accused = self.is_accused(fix.mono_ns);
-        !contradicted && (jumped || accused)
+        Followed {
+            unresolved: !contradicted && (jumped || accused),
+            left_accused: jumped && was_accused,
+        }
     }
 
     /// Whether the current track still carries an active accusation at `mono_ns`.
@@ -162,7 +177,11 @@ mod tests {
     fn accused() -> (AccusedTrack, f64) {
         let (mut track, mut pos) = (AccusedTrack::new(), 0.0);
         for s in 0..100 {
-            assert_eq!(track.follow(point(s, pos, 4.0), s == 10), s > 10, "{s}");
+            assert_eq!(
+                track.follow(point(s, pos, 4.0), s == 10).unresolved,
+                s > 10,
+                "{s}"
+            );
             pos += 19.0;
         }
         (track, pos)
@@ -172,7 +191,11 @@ mod tests {
     fn an_accusation_sticks_to_the_track() {
         let (mut track, mut pos) = accused();
         for s in 100..2000 {
-            assert_eq!(track.follow(point(s, pos, 4.0), false), s < 1810, "{s}");
+            assert_eq!(
+                track.follow(point(s, pos, 4.0), false).unresolved,
+                s < 1810,
+                "{s}"
+            );
             pos += 19.0;
         }
     }
@@ -182,9 +205,10 @@ mod tests {
         let (track, pos) = accused();
         for (jump, extra) in [(-400.0, 0.0), (0.0, 0.0), (-400.0, 4.0)] {
             let mut track = track;
-            assert!(track.follow(point(100, pos + jump, extra), false));
+            let followed = track.follow(point(100, pos + jump, extra), false);
+            assert!(followed.unresolved && followed.left_accused);
             let next = pos + jump + 15.0 + extra;
-            assert!(!track.follow(point(101, next, extra), false));
+            assert!(!track.follow(point(101, next, extra), false).unresolved);
         }
     }
 
@@ -197,7 +221,11 @@ mod tests {
                 let mut fix = point(s, 0.0, -15.0);
                 fix.speed = Some(if moved && s < 20 { 19.0 } else { speed });
                 fix.steady_s = s.saturating_sub(20) as f64;
-                assert_eq!(track.follow(fix, s == 0), s > 0 && (held || s < 23), "{s}");
+                assert_eq!(
+                    track.follow(fix, s == 0).unresolved,
+                    s > 0 && (held || s < 23),
+                    "{s}"
+                );
             }
         }
     }
@@ -205,8 +233,8 @@ mod tests {
     #[test]
     fn a_contradicted_jump_accuses_neither_side() {
         let (mut track, pos) = accused();
-        assert!(!track.follow(point(100, pos - 400.0, 0.0), true));
-        assert!(!track.follow(point(101, pos - 385.0, 0.0), false));
+        assert!(!track.follow(point(100, pos - 400.0, 0.0), true).unresolved);
+        assert!(!track.follow(point(101, pos - 385.0, 0.0), false).unresolved);
     }
 
     #[test]
@@ -217,7 +245,7 @@ mod tests {
         // With linear+capped slack (60 m), a 300 m jump after 30 s breaks the track
         // instead of passing a 900 m `dt * dt` bound.
         assert!(!track.last.unwrap().leads_to(&after_30s));
-        assert!(track.follow(after_30s, false));
+        assert!(track.follow(after_30s, false).unresolved);
         assert!(!track.is_accused(130 * SECOND));
     }
 
@@ -227,7 +255,7 @@ mod tests {
         let mut fix = point(101, pos - 400.0, 4.0);
         fix.way = None;
         // Without ENU-aligned `way`, do not mix frames to trigger a spurious jump.
-        assert!(track.follow(fix, false));
+        assert!(track.follow(fix, false).unresolved);
         assert!(track.is_accused(101 * SECOND));
         track.clear_accusation();
         assert!(!track.is_accused(101 * SECOND));
