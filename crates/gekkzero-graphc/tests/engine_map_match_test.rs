@@ -192,3 +192,23 @@ fn a_straight_road_does_not_locate_the_car_along_it() {
         );
     }
 }
+
+#[test]
+fn straight_tunnel_with_combined_gyro_and_accel_biases() {
+    let archive = straight_corridor_archive(25.20, 55.27, 0.0);
+    let tile = corridor(&archive);
+    for gyro in [-0.008, 0.008] {
+        for accel in [-0.05, 0.05] {
+            let free = drive_tunnel(&tile, None, gyro, accel);
+            let aided = drive_tunnel(&tile, Some(100), gyro, accel); // 1 Hz
+            let case = format!("gyro {gyro}, accel {accel}, aided {aided:?}, free {free:?}");
+            assert!(aided.matched, "{case}");
+            assert!(aided.cross_m < free.cross_m, "{case}");
+            assert!(aided.along_m.hypot(aided.cross_m) <= aided.hpl_m, "{case}");
+
+            // Turning the velocity with yaw can change east variance a little.
+            // A straight road still gives no independent measure of progress.
+            assert!(aided.along_sigma_m >= 0.9 * free.along_sigma_m, "{case}");
+        }
+    }
+}
