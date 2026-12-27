@@ -654,7 +654,7 @@ On 30 recordings of Pixel phones (Google, 14.9 h), 22 pulls of 2 m/s added by so
 - **One clock for everything:** nanoseconds of a monotonic clock that keeps running during sleep (`CLOCK_BOOTTIME`, `elapsedRealtimeNanos`, `mach_continuous_time`). Stamp samples with the time of measurement, not of delivery.
 - Samples may arrive up to `60 ms` out of order, a fix up to `10 s` late. `push_event` returns `false` for impossible values (C ABI push calls return `GEKKZERO_ERR_SAMPLE_REFUSED` = `-4`).
 - Call `step(now)` at your output rate. There is no position until `nav_mode` leaves `Initializing`.
-- On a ferry or a car train, call `set_transit_ambiguity(true)`: there the phone feels a car that stands, while GNSS sees it move.
+- On a ferry or a car train, call `set_transit_ambiguity(true)`: there the phone feels a car that stands, while GNSS sees it move. On a drone or a boat, keep it on all the time: they do not move the way they point, as the engine expects of a car.
 
 ### Implementation notes
 - **`gekkzero-ffi` unwind policy:** Workspace `[profile.release]` uses `panic = "abort"`. Host callers requiring `catch_unwind` containment must compile `gekkzero-ffi` with `panic = "unwind"`.

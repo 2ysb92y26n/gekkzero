@@ -141,7 +141,7 @@ C and C++ hosts use the header and the library of the
   the receiver alone.
 - No attack on a moving car has been tested, and pulls that begin gently are mostly missed.
 - The defaults suit a phone in a car: a 1.8 m lever arm to the rear axle, and a vehicle that moves the way it
-  points. Call `set_transit_ambiguity(true)` on a ferry or a car train.
+  points. Call `set_transit_ambiguity(true)` on a ferry or a car train, and keep it on in a drone or a boat.
 
 ## License
 

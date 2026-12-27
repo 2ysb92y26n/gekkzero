@@ -176,7 +176,8 @@ impl EngineBase {
         self.running = false;
     }
 
-    /// Say whether the vehicle itself is being carried by a ferry, a train or a tow truck.
+    /// Say whether the vehicle itself is being carried by a ferry, a train or a tow truck. On a drone or
+    /// a boat, which do not move the way they point, keep it on all the time.
     fn set_transit_ambiguity(&mut self, active: bool) -> PyResult<()> {
         self.run(|engine| engine.set_transit_ambiguity(active))
     }

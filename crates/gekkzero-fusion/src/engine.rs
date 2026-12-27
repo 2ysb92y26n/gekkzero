@@ -319,7 +319,8 @@ impl GekkZeroEngine {
     }
 
     /// Call with `true` while the vehicle itself is carried (ferry, car train, tow truck): there the
-    /// phone feels a car that stands, while GNSS sees it move.
+    /// phone feels a car that stands, while GNSS sees it move. Keep it on all the time on a drone or a
+    /// boat, which do not move the way they point.
     pub fn set_transit_ambiguity(&mut self, active: bool) {
         if active {
             self.context_flags |= context_flags::TRANSIT_AMBIGUITY;
