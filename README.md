@@ -528,7 +528,7 @@ Imposing zero lateral and vertical rear-axle velocity ($`S_{yz}`$ selects rows $
 
 A car body rocks on its springs one to two times a second. At each instant that looks like a car whose nose swings while nothing moves the way it points, which only a standing car can do, so without GNSS the speed would shrink. The constraint is therefore averaged over `2 s`, fading in and out, in two overlapping windows. Each is applied when it ends, so once a second.
 
-Verified against central finite differences (`< 1e-6` unit test in `gekkzero-core`). Guarded by mount-invariant vertical shock gating ($`\big|\|\hat{\mathbf{f}}\| - g\big| \le 4.0\text{ m/s}^2`$) and dynamic slip/bank/brake-dip/roughness noise scaling. Off below `1.5 m/s`, above $`4\text{ m/s}^2`$ of lateral acceleration, while the phone is handled, and until heading and mounting are known.
+Verified against central finite differences (`< 1e-6` unit test in `gekkzero-core`). Guarded by mount-invariant vertical shock gating ($`\big|\|\hat{\mathbf{f}}\| - g\big| \le 4.0\text{ m/s}^2`$) and dynamic slip/bank/brake-dip/roughness noise scaling. Off below `1.5 m/s`, above $`4\text{ m/s}^2`$ of lateral acceleration, while the phone is handled, and until heading and mounting are known. Above `60 m/s` it only serves while GNSS is lost or doubted, as for a fast train in a tunnel, and never in an aircraft (faster than `110 m/s` or steeper than `5 %`).
 
 ### Virtual-Temperature Barometer & Geoid Separation
 
