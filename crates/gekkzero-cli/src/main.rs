@@ -307,10 +307,16 @@ fn inspect(file: &str, out: &mut impl Write) -> Result<(), Error> {
             continue;
         };
         let n = times().count();
-        let hz = (n - 1) as f64 / (seconds(last) - seconds(first)).max(1e-9);
+        // One sample has no interval and keeps its 0.0. Samples that share one instant have no
+        // interval either: no rate can be read from them.
+        let hz = match n {
+            1 => "0.0".to_string(),
+            _ if first == last => "-".to_string(),
+            _ => format!("{:.1}", (n - 1) as f64 / (seconds(last) - seconds(first))),
+        };
         writeln!(
             out,
-            "{kind:<14} {n:>8} {hz:>8.1} {:>9.2} {:>9.2}",
+            "{kind:<14} {n:>8} {hz:>8} {:>9.2} {:>9.2}",
             seconds(first),
             seconds(last)
         )?;

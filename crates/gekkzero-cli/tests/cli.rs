@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use gekkzero_core::types::SensorEvent;
+use gekkzero_core::types::{BaroSample, ImuSample, SensorEvent, SpeedSample};
 use gekkzero_replay::{ScenarioKind, generate_scenario, write_events_mcap};
 
 fn gekkzero(args: &[&str]) -> Command {
@@ -174,6 +174,62 @@ fn replay_and_inspect_tables_are_right() {
         until = number(&row[0]) + number(&row[1]);
     }
     assert!((until - 110.0).abs() < 0.02, "{out}");
+}
+
+/// A rate is intervals over span, and samples at one instant have no span.
+#[test]
+fn inspect_prints_no_rate_for_samples_at_one_instant() {
+    let speed = |mono_ns: u64| {
+        SensorEvent::Speed(SpeedSample {
+            mono_ns,
+            speed_mps: 1.0,
+            std_mps: 1.0,
+        })
+    };
+    let imu = |mono_ns: u64| {
+        SensorEvent::Imu(ImuSample {
+            mono_ns,
+            accel_mps2: [0.0, 0.0, 9.8],
+            gyro_rad_s: [0.0; 3],
+            die_temp_c: 38.0,
+        })
+    };
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("one_instant.mcap");
+    write_events_mcap(
+        &file,
+        &[
+            imu(0),
+            imu(500_000_000),
+            imu(1_000_000_000),
+            speed(2_000_000_000),
+            speed(2_000_000_000),
+            SensorEvent::Baro(BaroSample {
+                mono_ns: 3_000_000_000,
+                pressure_pa: 101_325.0,
+                ambient_temp_c: 35.0,
+                relative_humidity_pct: 60.0,
+            }),
+        ],
+        "one_instant",
+    )
+    .unwrap();
+
+    let (code, out, err) = run(&["inspect-mcap", "one_instant.mcap"]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let rows: Vec<Vec<&str>> = out
+        .lines()
+        .skip(2)
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    // The count and the times stay; only the rate has nothing to say.
+    assert_eq!(
+        rows,
+        [
+            ["Imu", "3", "2.0", "0.00", "1.00"],
+            ["Baro", "1", "0.0", "3.00", "3.00"],
+            ["Speed", "2", "-", "2.00", "2.00"],
+        ]
+    );
 }
 
 #[test]
