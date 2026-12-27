@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-fusion"
-description = "GekkZero #![no_std] zero-alloc fusion engine: reorder queue, virtual-temp baro, thermal bias spline, mount classifier & GekkZeroEngine."
+description = "The GekkZero positioning engine: fuses IMU, GNSS, barometer and vehicle speed and checks GNSS integrity. no_std, no heap."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories.workspace = true
+keywords = ["gnss", "sensor-fusion", "dead-reckoning", "kalman-filter", "no-std"]
+categories = ["embedded", "no-std::no-alloc", "science::robotics", "wasm"]
 
 [dependencies]
 libm.workspace = true

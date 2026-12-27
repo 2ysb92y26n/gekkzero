@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-core"
-description = "GekkZero zero-alloc #![no_std] positioning kernel: ENU/FLU math, 24-DoF FEJ-ESKF, and integrity primitives."
+description = "Math, 24-state error-state Kalman filter and integrity statistics of the GekkZero positioning engine. no_std, no heap."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories.workspace = true
+keywords = ["gnss", "kalman-filter", "sensor-fusion", "inertial", "no-std"]
+categories = ["embedded", "no-std::no-alloc", "science::robotics", "wasm"]
 
 [dependencies]
 libm.workspace = true

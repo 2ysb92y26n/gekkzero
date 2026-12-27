@@ -2,6 +2,11 @@
 
 #![deny(clippy::all)]
 
+// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 mod city;
 pub mod mcap_io;
 pub mod metrics;

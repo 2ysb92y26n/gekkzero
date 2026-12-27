@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-cli"
-description = "GekkZero CLI: benchmark runner, determinism checker, and MCAP trace tools."
+description = 'Command line tool "gekkzero": run the simulated benchmark, and record, inspect and replay sensor traces.'
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,16 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
+keywords = ["gnss", "sensor-fusion", "mcap", "replay", "cli"]
 categories = ["command-line-utilities", "science::robotics"]
+# This test reads a file of another crate, which the package does not have.
+exclude = ["tests/cli.rs"]
 
 [[bin]]
 name = "gekkzero"
 path = "src/main.rs"
+# The facade crate has the same name, and both would be written to doc/gekkzero.
+doc = false
 
 [dependencies]
 gekkzero-core.workspace = true

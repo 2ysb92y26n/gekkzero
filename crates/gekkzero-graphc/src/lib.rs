@@ -12,6 +12,11 @@
 
 #![deny(clippy::all)]
 
+// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 use gekkzero_graph::{
     EDGE_RECORD_V2_LEN, EdgeRecordV2, EdgeStructure, GGTILE_HEADER_LEN, GGTILE_HEADER_METADATA_LEN,
     GGTILE_VERSION, NODE_RECORD_LEN, NodeType, ROOT_DIR_ENTRY_LEN, RootDirEntry, TILE_HEADER_LEN,

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/gekkzero",
     "crates/gekkzero-core",
     "crates/gekkzero-graph",
     "crates/gekkzero-graphc",
@@ -14,16 +15,13 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85.0"
 license = "Apache-2.0 OR MIT"
 authors = ["GekkGo Contributors"]
 repository = "https://github.com/GekkGo/gekkzero"
 homepage = "https://zero.gekkgo.com"
-readme = "README.md"
-keywords = ["gnss", "anti-spoofing", "sensor-fusion", "kalman-filter", "no-std"]
-categories = ["embedded", "no-std", "science::robotics", "wasm"]
 
 [workspace.dependencies]
 libm = "0.2.16"
@@ -32,11 +30,12 @@ rtrb = "0.4.1"
 mcap = "0.26.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-gekkzero-core = { path = "crates/gekkzero-core", version = "0.2.0" }
-gekkzero-anti-spoof = { path = "crates/gekkzero-anti-spoof", version = "0.2.0" }
-gekkzero-graph = { path = "crates/gekkzero-graph", version = "0.2.0" }
-gekkzero-fusion = { path = "crates/gekkzero-fusion", version = "0.2.0" }
-gekkzero-replay = { path = "crates/gekkzero-replay", version = "0.2.0" }
+gekkzero-core = { path = "crates/gekkzero-core", version = "0.3.0" }
+gekkzero-anti-spoof = { path = "crates/gekkzero-anti-spoof", version = "0.3.0" }
+gekkzero-graph = { path = "crates/gekkzero-graph", version = "0.3.0" }
+gekkzero-fusion = { path = "crates/gekkzero-fusion", version = "0.3.0" }
+gekkzero-runtime = { path = "crates/gekkzero-runtime", version = "0.3.0" }
+gekkzero-replay = { path = "crates/gekkzero-replay", version = "0.3.0" }
 
 [profile.release]
 lto = "fat"

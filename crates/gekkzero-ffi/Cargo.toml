@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-ffi"
-description = "Stable C ABI (#[repr(C)], zero-panic boundary) exposing GekkZero to Swift, Kotlin, Python, C/C++, and ROS 2."
+description = "C ABI and header of the GekkZero positioning engine, for C, C++, Swift, Kotlin and Python hosts."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,12 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
+keywords = ["gnss", "sensor-fusion", "ffi"]
 categories = ["science::robotics"]
+# C hosts get the header and the library from the GitHub release.
+publish = false
+# This test reads a source file of another crate, which the package does not have.
+exclude = ["tests/header.rs"]
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
