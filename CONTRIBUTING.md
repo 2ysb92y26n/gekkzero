@@ -1,6 +1,33 @@
 # Contributing to GekkZero
 
-Thank you for your interest in contributing to **GekkZero** — an open-source, vendor-neutral, spoof-resistant, tunnel-continuous 6-DoF positioning kernel built in Rust.
+Welcome! You can improve a guide, reproduce a reported result or write a test. Draft pull requests are welcome if you want feedback early.
+
+## Good First Contributions
+
+Check the [open issues](https://github.com/GekkGo/gekkzero/issues) for existing work. If a task looks large, comment with the small piece you want to tackle.
+
+- **Documentation** — Try the [quick start](README.md#quick-start) and fix a step that was unclear.
+- **Python** — For [#5](https://github.com/GekkGo/gekkzero/issues/5), start with a tiny synthetic example that checks timestamp ordering.
+- **Rust** — For [#25](https://github.com/GekkGo/gekkzero/issues/25), measure the cost of processing an IMU sample before trying to optimize it.
+
+## Try the engine
+
+Documentation edits need no Rust setup. For code, use Rust 1.85 or newer. From the repository root, run the graph tests and try the simulated benchmark.
+
+```bash
+cargo test -p gekkzero-graph
+cargo run --release -p gekkzero-cli -- bench
+```
+
+## What to check
+
+| Change | Local checks |
+| --- | --- |
+| Documentation | Preview the Markdown and check links and examples. |
+| Small code fix | Run `cargo fmt --all -- --check` and `cargo test -p <crate>` for the affected crate. Include a regression test. |
+| Engine, math or format changes | Run the [full checks](#full-checks) and report benchmark changes and regressions. |
+
+In your PR, describe what you tested and any gaps. You can open a draft while checks are pending. All required CI checks and [maintainer approvals](GOVERNANCE.md) still apply before merge.
 
 ## Core Engineering Rules
 
@@ -13,7 +40,7 @@ Before sending a pull request, please keep these invariants intact:
    - All engine, spec, tooling, and binding code is dual-licensed **`Apache-2.0 OR MIT`** (no GPL/AGPL dependencies; checked by `deny.toml`).
    - OpenStreetMap/Overture road-graph packs (`.ggtile`, ODbL v1.0) must remain physically separate from proprietary sidecars (`.ggmag`, `.ggbump`, `.ggspoof`), joined only in RAM via S2 cell + quantized geometry hash.
 
-## Local Setup
+## Setup for full checks
 
 ```bash
 rustup target add wasm32-unknown-unknown thumbv7em-none-eabihf
@@ -23,7 +50,7 @@ cargo install --locked cargo-deny   # only needed when you change dependencies
 
 The minimum supported Rust version is 1.85 (`rust-version` in `Cargo.toml`).
 
-## Required Checks Before Opening a PR
+## Full checks
 
 CI runs these, plus a check with the minimum Rust version (the full list is in [ci.yml](.github/workflows/ci.yml)):
 
@@ -37,7 +64,7 @@ cargo test --workspace --exclude gekkzero-wasm --release
 cargo test -p gekkzero-wasm
 cargo run --release -p gekkzero-cli -- bench --verify-determinism
 cargo build --release --target thumbv7em-none-eabihf -p gekkzero-core -p gekkzero-graph -p gekkzero-anti-spoof -p gekkzero-fusion
-cargo deny check
+cargo deny check  # when dependencies change
 ```
 
 If you touch `crates/gekkzero-ffi/`, also run the commands of the CI step "C header and static library": they compile, link and run the C sample against `gekkzero.h`, as C11 and as C++11. If you touch `crates/gekkzero-wasm/` or the engine, `./demo/build.sh` rebuilds the browser demo.
@@ -57,14 +84,6 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Pressure is in Pa. Android reports hPa, iOS kPa.
 - Write `null` for a number you do not have, such as the vertical accuracy of a fix without one.
 - A trace contains exact positions and times. Start and stop recording away from home and work.
-
-## Good First Contributions
-
-- **Field traces (`.mcap`, see [Recording a Trace](#recording-a-trace)):** Dual-phone (iOS + Android) recordings through tunnels, glass canyons, spiral garages, or interchanges (no PII, no proprietary vendor data).
-- **Public dataset loaders:** Fetch scripts (never redistributing dataset bytes) for **GSDC**, **UrbanNav**, **EuRoC MAV**, **IO-VNBD**, and **OxIOD**.
-- **Tile compiler (`gekkzero-graphc`):** OSM/Overture PBF ingestion, adaptive S2 L13–L15 splitting, and real `blake3` archive digests (`digest_algo = 1`).
-- **Bindings & adapters:** `uniffi` XCFramework (Swift 6 `@Sendable`), Android AAR (`GnssMeasurementsEvent` + `getGnssAutomaticGainControls()`), Python wheels, ROS 2 (`rclrs`), and MAVLink (`#232`/`#331`).
-- **Testing & math verification:** Fuzzing / `proptest` on `TileHeaderV2::decode`, `TileView::parse`, and `gekkzero-ffi`; isolated Layer 4 AR(1)-CUSUM replay calibration; `s_gz` gyro scale-factor ablation.
 
 ## Submitting Changes
 

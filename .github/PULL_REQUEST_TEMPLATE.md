@@ -11,6 +11,8 @@ Describe what changed and why.
 
 ## Engineering Checklist
 
+Check only the items you verified. For documentation, preview the changes and check links. Note anything pending or inapplicable below. See [what to check](https://github.com/GekkGo/gekkzero/blob/main/CONTRIBUTING.md#what-to-check).
+
 - [ ] `gekkzero-core`, `gekkzero-graph`, `gekkzero-anti-spoof`, and `gekkzero-fusion` remain `#![no_std]`, zero-alloc, and `#![forbid(unsafe_code)]`.
 - [ ] `cargo fmt --all -- --check` passes.
 - [ ] `cargo clippy --workspace --exclude gekkzero-wasm --all-targets -- -D warnings` and `wasm32` clippy pass.
