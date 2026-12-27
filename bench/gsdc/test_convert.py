@@ -53,6 +53,66 @@ class Conversion(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "boot clock"):
                 convert.stamp(dict(MessageType="Raw", ChipsetElapsedRealtimeNanos=value))
 
+    def test_zero_raw_epoch_is_counted_once_and_does_not_reorder_the_rest(self):
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work) / "phone"
+            shutil.copytree(FIXTURE, drive)
+            for path in (drive / "device_gnss.csv", drive / "supplemental" / "gnss_log.txt"):
+                lines = path.read_text().splitlines(keepends=True)
+                first = next(i for i, line in enumerate(lines) if line.startswith("Raw,"))
+                # A startup epoch with multiple satellite rows in both files.
+                startup = [
+                    line.replace("9007199254740993", "0").replace("80000000000", "79000000000")
+                    for line in lines[first : first + 3]
+                ]
+                lines[first:first] = startup
+                path.write_text("".join(lines))
+            for split in (False, True):
+                counts = Counter()
+                expected = list(convert.events(FIXTURE, split, Counter()))
+                self.assertEqual(list(convert.events(drive, split, counts)), expected)
+                self.assertEqual(counts["skipped_zero_raw_epochs"], 1)
+
+            # A GNSS-only CSV excerpt still has a usable boot clock after startup.
+            (drive / "device_imu.csv").unlink()
+            runner = os.environ.get("GSDC_RUNNER")
+            report = convert.convert(
+                drive,
+                Path(work) / "gnss.mcap",
+                merge_by_time=True,
+                runner=Path(runner) if runner else None,
+            )
+            self.assertEqual(
+                report["events"], {"RawGnss": 3, "Gnss": 3, "skipped_zero_raw_epochs": 1}
+            )
+
+    def test_all_zero_raw_epochs_leave_no_trace(self):
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work) / "phone"
+            shutil.copytree(FIXTURE, drive)
+            for path in (drive / "device_gnss.csv", drive / "supplemental" / "gnss_log.txt"):
+                lines = path.read_text().splitlines()
+                for i, line in enumerate(lines):
+                    if line.startswith("Raw,"):
+                        fields = line.split(",")
+                        fields[10] = "0"
+                        lines[i] = ",".join(fields)
+                path.write_text("\n".join(lines))
+            output = Path(work) / "empty.mcap"
+            for split in (False, True):
+                with self.assertRaisesRegex(ValueError, "no WLS fixes.*skipped 3 Raw epochs"):
+                    convert.convert(drive, output, merge_by_time=split)
+                self.assertFalse(output.exists())
+
+    def test_zero_imu_and_invalid_raw_clocks_are_still_errors(self):
+        for row in (
+            dict(MessageType="Accel", elapsedRealtimeNanos="0"),
+            dict(MessageType="Raw", TimeNanos="42", ChipsetElapsedRealtimeNanos="-1"),
+            dict(MessageType="Raw", TimeNanos="42"),
+        ):
+            with self.assertRaisesRegex(ValueError, "boot clock"):
+                list(convert.epochs([row]))
+
     def test_stale_and_future_gyros(self):
         with tempfile.TemporaryDirectory() as work:
             drive = Path(work)

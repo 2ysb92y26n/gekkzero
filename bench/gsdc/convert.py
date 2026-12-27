@@ -36,10 +36,11 @@ def optional(value):
     return None if not value or value.strip().lower() in {"nan", "null"} else float(value)
 
 
-def stamp(row):
+def stamp(row, *, allow_zero=False):
     key = "ChipsetElapsedRealtimeNanos" if row["MessageType"] == "Raw" else "elapsedRealtimeNanos"
-    t = integer(row.get(key) or "0")
-    if t <= 0:
+    value = row.get(key)
+    t = integer(value) if value else None
+    if t is None or t < 0 or (t == 0 and not allow_zero):
         raise ValueError(f"missing positive {key}, cannot reconstruct the phone's boot clock")
     return t
 
@@ -65,12 +66,12 @@ def rows(path):
                 raise ValueError(f"missing {kind} header in {path}")
 
 
-def epochs(records):
+def epochs(records, skipped_zero=None):
     """Only fold consecutive satellite rows. A late fix must stay late."""
 
     def key(row):
         if row["MessageType"] == "Raw":
-            return stamp(row), integer(row["TimeNanos"])
+            return stamp(row, allow_zero=True), integer(row["TimeNanos"])
         return None
 
     seen = set()
@@ -79,6 +80,11 @@ def epochs(records):
             for row in group:
                 if row["MessageType"] in IMU:
                     yield stamp(row), [row]
+        elif epoch[0] == 0:
+            # A startup epoch can span many rows and occur in both input files.
+            # TimeNanos identifies that epoch but cannot replace the boot clock.
+            if skipped_zero is not None:
+                skipped_zero.add(epoch[1])
         else:
             if epoch in seen:
                 raise ValueError(f"non-contiguous raw epoch {epoch}")
@@ -174,21 +180,25 @@ def merge(gnss, imu):
 
 def events(drive, merge_by_time, counts):
     device = drive / "device_gnss.csv"
+    skipped_zero = set()
+    gnss = epochs(rows(device), skipped_zero)
     if merge_by_time:
         log = drive / "device_imu.csv"
-        stream = merge(epochs(rows(device)), epochs(rows(log)))
+        stream = merge(gnss, epochs(rows(log))) if log.exists() else gnss
     else:
         log = drive / "supplemental" / "gnss_log.txt"
         if not log.exists():
             log = drive / "gnss_log.txt"
         if not log.exists():
             raise ValueError("need gnss_log.txt for arrival order, or opt in to --merge-by-time")
-        fixes = {(t, integer(g[0]["TimeNanos"])): wls(g) for t, g in epochs(rows(device))}
-        stream = epochs(rows(log))
+        fixes = {(t, integer(g[0]["TimeNanos"])): wls(g) for t, g in gnss}
+        stream = epochs(rows(log), skipped_zero)
 
     # Some logs contain both calibrated and uncalibrated samples of the same sensor.
-    with log.open(encoding="utf-8-sig") as f:
-        kinds = {line.partition(",")[0] for line in f if not line.startswith("#")}
+    kinds = set()
+    if log.exists():
+        with log.open(encoding="utf-8-sig") as f:
+            kinds = {line.partition(",")[0] for line in f if not line.startswith("#")}
     accel = "Accel" if "Accel" in kinds else "UncalAccel"
     gyro = "Gyro" if "Gyro" in kinds else "UncalGyro"
     last_gyro = None
@@ -210,6 +220,8 @@ def events(drive, merge_by_time, counts):
                 counts["unpaired_accel"] += 1
                 continue
             yield {"Imu": dict(mono_ns=t, accel_mps2=vector(row), gyro_rad_s=last_gyro[1])}
+    if skipped_zero:
+        counts["skipped_zero_raw_epochs"] = len(skipped_zero)
 
 
 def horizontal_m(lat, lon, ref_lat, ref_lon):
@@ -282,7 +294,11 @@ def convert(drive, output, merge_by_time=False, runner=None):
                 counts.update(event.keys())
                 print(json.dumps(event, allow_nan=False, separators=(",", ":")), file=f)
         if not counts["Gnss"]:
-            raise ValueError("no WLS fixes matched raw epochs on the boot clock")
+            reason = "no WLS fixes matched raw epochs on the boot clock"
+            if skipped := counts["skipped_zero_raw_epochs"]:
+                unit = "epoch" if skipped == 1 else "epochs"
+                reason += f" (skipped {skipped} Raw {unit} with a zero timestamp)"
+            raise ValueError(reason)
         if not counts["Imu"]:
             print("Warning: no paired IMU samples, GNSS-only replay", file=sys.stderr)
         cmd = (

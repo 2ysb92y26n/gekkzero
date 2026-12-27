@@ -34,10 +34,14 @@ python3 bench/gsdc/convert.py TRAIN/DRIVE/PHONE drive.mcap
   `--merge-by-time`. This interleaves the heads of the two files by boot time
   (GNSS first on ties) and keeps each file's order. The original order **between**
   files cannot be recovered. MCAP scenario metadata says `gsdc-merged` in this
-  mode and `gsdc` in logger order.
-- Both modes need positive integer `ChipsetElapsedRealtimeNanos` and
-  `elapsedRealtimeNanos`. Older phones may lack these. No UTC or GPS clock is
-  substituted for a missing boot clock. Prefer the logger for exact clock fields
+  mode and `gsdc` in logger order. With just `device_gnss.csv`, the same option
+  replays GNSS in file order and warns that there are no paired IMU samples.
+- A Raw epoch with `ChipsetElapsedRealtimeNanos` equal to zero is skipped in
+  both modes. The report counts each distinct skipped `TimeNanos` once in
+  `events.skipped_zero_raw_epochs`, even across several satellite rows or both
+  files. If no usable WLS fix remains, conversion fails without writing a trace.
+  Missing and negative clocks and zero IMU timestamps remain errors. No UTC
+  or GPS clock is substituted. Prefer the logger for exact clock fields
   if a spreadsheet rounded the CSV. The converter never sorts the trace.
 - Each accelerometer sample uses the last gyro received if its timestamp is
   between 0 and 20 ms earlier, inclusive. Other accelerometer samples are counted
