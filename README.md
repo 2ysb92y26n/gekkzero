@@ -35,6 +35,7 @@ Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS i
 11. [Integration](#integration)
 12. [Status and limits](#status-and-limits)
 13. [Contributing](#contributing)
+14. [Using GekkZero?](#using-gekkzero)
 
 ## The problem
 
@@ -702,9 +703,16 @@ erDiagram
 2. Keep every PR green on the commands in [Build and verify](#build-and-verify) (especially `clippy -D warnings`, determinism, and the zero-alloc test).
 3. Respect licensing hygiene: **code is `Apache-2.0 OR MIT` only** (no GPL/AGPL; no ODbL data baked into code crates).
 
+## Using GekkZero?
+
+We’d love to hear what you’re building. Share your project in [Show and tell](https://github.com/GekkGo/gekkzero/discussions/categories/show-and-tell) and let us know if we can feature it here.
+
+A mention is always welcome. If you use GekkZero in research, you can use [CITATION.cff](CITATION.cff) to cite the version you used. Mentions and citations are optional. The [license terms](#license-and-data-hygiene) still apply.
+
 ## Documentation and license
 
 - Full design, platform API matrices, drift budgets and map provider terms: **[docs/RFC-0001.md](docs/RFC-0001.md)**.
+- Project attribution: [NOTICE](NOTICE).
 - License & source policy: **[deny.toml](deny.toml)**.
 - C11 ABI specification: **[crates/gekkzero-ffi/include/gekkzero.h](crates/gekkzero-ffi/include/gekkzero.h)** · complete C sample: **[crates/gekkzero-ffi/examples/basic.c](crates/gekkzero-ffi/examples/basic.c)**.
 

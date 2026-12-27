@@ -1,0 +1,16 @@
+cff-version: "1.2.0"
+message: "If you use GekkZero in your research, please cite the version you used."
+type: software
+title: GekkZero
+authors:
+  - given-names: Faseeh
+    family-names: Padinjarathil
+    affiliation: GekkGo
+  - name: GekkGo Contributors
+repository-code: "https://github.com/GekkGo/gekkzero"
+url: "https://zero.gekkgo.com"
+version: "0.2.0"
+date-released: 2026-12-26
+license:
+  - Apache-2.0
+  - MIT
