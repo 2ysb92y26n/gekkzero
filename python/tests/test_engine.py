@@ -53,9 +53,10 @@ def test_position_of_a_standing_phone():
 
 def test_without_gnss_the_radius_grows():
     engine = Engine()
-    before = standing(engine)
+    # After 5 s the engine is certain that the phone does not creep, which makes the radius smaller.
+    before = standing(engine, seconds=8)
     for i in range(1000):
-        t = 4 * S + i * S // 100
+        t = 9 * S + i * S // 100
         engine.push_imu(t, **AT_REST)
         after = engine.step(t)
     assert after.integrity is IntegrityState.JAMMED_DENIED

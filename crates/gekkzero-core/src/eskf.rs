@@ -1067,6 +1067,26 @@ impl FejEskf {
         self.update_linear::<3>(&h, &nu, &r, 1e6).0
     }
 
+    /// The vehicle stands or creeps: its velocity is zero, give or take `std_mps`. However often this is
+    /// said, the horizontal velocity does not become more certain than that.
+    pub fn update_creep(&mut self, std_mps: f64) {
+        let mut h = [[0.0; ERR_DIM]; 3];
+        let mut r = [[0.0; 3]; 3];
+        for i in 0..3 {
+            h[i][IDX_V + i] = 1.0;
+            let var = self.cov[IDX_V + i][IDX_V + i];
+            r[i][i] = if i == 2 {
+                // Roads rise by less than one in ten.
+                0.01 * std_mps * std_mps
+            } else {
+                // Leaves just the given variance.
+                1.0 / (1.0 / (std_mps * std_mps) - 1.0 / var).max(1e-6)
+            };
+        }
+        let nu = [-self.v.x, -self.v.y, -self.v.z];
+        self.update_linear::<3>(&h, &nu, &r, 1e6);
+    }
+
     /// Zero-Angular-Rate Update (`ω_m = b_g + tco_bg`).
     pub fn update_zaru(&mut self, gyro_m: Vec3, std_rad_s: f64) -> f64 {
         let mut h = [[0.0; ERR_DIM]; 3];

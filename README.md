@@ -618,7 +618,7 @@ Reproduce locally with `cargo run --release -p gekkzero-cli -- bench --verify-de
 | `spoof_frog_boil_2mps` *(3.5 m/s ramp)* | 3.02 | 6.35 | — | **1.0** | **0** | `-/-` | 50.7 |
 | `broadband_jammer` | 3.78 | 9.62 | — | — | **0** | `J/-` | 54.5 |
 | `urban_stop_and_go` | **0.72** | 3.23 | — | — | **0** | `-/-` | 76.3 |
-| `urban_portrait_mount` *(tilted phone)* | **0.71** | 3.23 | — | — | **0** | `-/-` | 76.3 |
+| `urban_portrait_mount` *(tilted phone)* | **0.72** | 3.22 | — | — | **0** | `-/-` | 76.3 |
 | `urban_app_suspended` *(no data for 10 s)* | **0.86** | 3.23 | — | — | **0** | `J/-` | 76.4 |
 
 *Bit-exact replay determinism: **PASS** · Heap allocations in the engine, from first fix through outage, spoof and recovery: **0** · Tick times depend on the machine · The error never exceeded `hpl_m` or `vpl_m` where the engine vouched for them · The first six scenarios set `EngineConfig::mount`; in the `urban_*` ones the engine finds the mounting · Simulated sensors are cleaner than a phone's: `shindagha_tunnel_60s` runs graph-free and still stays far below the drift budget of a real phone in [RFC-0001 §8](docs/RFC-0001.md). Real-world RTK Dubai drive logs are the next benchmark milestone.*

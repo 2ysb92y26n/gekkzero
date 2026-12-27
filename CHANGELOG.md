@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - An aircraft is no longer taken for a car. It does not move the way it points, so the engine called the genuine signal false soon after take-off and lost the position.
 - The documents say that a drone or a boat needs `set_transit_ambiguity(true)`. Without it the engine accused the genuine signal in one of eight simulated drone flights.
 - A car that stood after slow traffic could be accused, although GNSS agreed that it stood: the reference without GNSS went on drifting. It now starts anew while the car stands.
+- A car that crept at 1 to 2 km/h could pass for a standing one, and the engine was then certain that its speed was zero. That raised false suspicions in traffic jams. While GNSS is in use, it now has a say for the first 5 s: no rest begins while it measures 0.3 to 0.8 m/s, and until it has agreed for 2 s the speed only counts as known to 0.3 m/s (`FejEskf::update_creep`).
 
 ## [0.3.0] - 2026-12-28
 
