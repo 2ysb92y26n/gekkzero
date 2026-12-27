@@ -689,19 +689,9 @@ erDiagram
 
 ## Contributing
 
-**Pull requests, bug reports, field traces, and adversarial math reviews are warmly welcome!** We want GekkZero to become a credible, community-owned open standard that any map, fleet, drone, or robotics project can drop in underneath their stack.
+Start with the [contributor guide](CONTRIBUTING.md#good-first-contributions) or browse [open issues](https://github.com/GekkGo/gekkzero/issues). We welcome documentation fixes, regression tests and independent benchmark results. Draft PRs are welcome.
 
-### Great First Contributions
-- **Real-world `.mcap` traces:** Dual-phone (iOS + Android) drives through tunnels, multi-level interchanges, spiral garages, or urban glass canyons — plus public dataset loaders (**GSDC**, **UrbanNav**, **EuRoC MAV**, **IO-VNBD**, **OxIOD**). See [Recording a Trace](CONTRIBUTING.md#recording-a-trace).
-- **Tile compiler (`gekkzero-graphc`):** OSM/Overture PBF ingestion, adaptive S2 L13–L15 splitting, and real `blake3` digest (`digest_algo = 1`).
-- **Platform SDK bindings:** `uniffi` XCFramework (Swift 6 `@Sendable`), Android AAR (`GnssMeasurementsEvent` + `getGnssAutomaticGainControls()`), Python wheel, and **ROS 2 / MAVLink** adapters.
-- **Anti-spoofing & estimation:** Isolated Layer 4 CUSUM replay benchmark (calibrated against real urban-canyon AR(1) residuals), `s_gz` gyro scale-factor ablation for spiral parking ramps, and a finer global EGM2008 geoid grid (now 5°, 2 m 1σ).
-- **Testing & tooling:** `proptest`/fuzz harnesses on `TileHeaderV2::decode`, `TileView::parse`, and `gekkzero-ffi`.
-
-### Before Opening a PR
-1. Keep `gekkzero-core`, `gekkzero-graph`, `gekkzero-anti-spoof`, and `gekkzero-fusion` strictly **`#![no_std]`**, zero-alloc, and **`#![forbid(unsafe_code)]`**.
-2. Keep every PR green on the commands in [Build and verify](#build-and-verify) (especially `clippy -D warnings`, determinism, and the zero-alloc test).
-3. Respect licensing hygiene: **code is `Apache-2.0 OR MIT` only** (no GPL/AGPL; no ODbL data baked into code crates).
+Check [which tests to run](CONTRIBUTING.md#what-to-check) for your change. Before sharing a sensor recording, read [Recording a Trace](CONTRIBUTING.md#recording-a-trace) and remove sensitive location data.
 
 ## Using GekkZero?
 
