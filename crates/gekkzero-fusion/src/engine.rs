@@ -105,21 +105,32 @@ struct HeightPair {
     baro_h: f64,
 }
 
+/// Settings of a [`GekkZeroEngine`]. The defaults suit a phone in a car that has raw GNSS data.
 #[derive(Clone, Copy, Debug)]
 pub struct EngineConfig {
+    /// [`CapabilityTier::RawGnss`] by default. Set [`CapabilityTier::PvtOnly`] if the host pushes no
+    /// [`RawGnssSummary`]: the default would then claim smaller protection levels than it can support.
     pub capability_tier: CapabilityTier,
+    /// `step` waits this long (60 ms by default) for samples that arrive out of order.
     pub reorder_window_ns: u64,
+    /// Noise and geometry of the filter.
     pub eskf: EskfConfig,
+    /// Limits of the GNSS checks.
     pub anti_spoof: AntiSpoofConfig,
+    /// How long a returning signal has to prove itself.
     pub recovery: RecoveryConfig,
+    /// Longest life (s) of the references without GNSS that a slow pull is compared with.
     pub shadow_max_window_s: f64,
     /// Rotation from the phone's to the car's axes (forward, left, up) if the device is fixed in
     /// the car. `None` finds it while driving, and again after the phone was moved.
     pub mount: Option<Quat>,
+    /// Only reported in `observability_mask`.
     pub has_raw_baro: bool,
+    /// Only reported in `observability_mask`.
     pub has_die_temp: bool,
-    /// Also set by the first vehicle speed.
+    /// Only reported in `observability_mask`. Also set by the first vehicle speed.
     pub has_wheel_odo: bool,
+    /// Lets `apply_map_match_tile` and `apply_map_match_archive` correct the filter without GNSS.
     pub has_map_graph: bool,
 }
 
@@ -142,6 +153,12 @@ impl Default for EngineConfig {
 }
 
 /// Complete single-owner positioning engine (`#![no_std]`, zero heap allocation).
+///
+/// Push samples with [`push_event`](Self::push_event) as they arrive and call [`step`](Self::step) at the
+/// output rate. It takes about 50 kB, so think about where to keep it on a small stack.
+///
+/// The public fields are the parts of the engine, for tests and research. They may change with any minor
+/// version, and changing them while the engine runs can break its integrity checks.
 pub struct GekkZeroEngine {
     pub cfg: EngineConfig,
     pub eskf: FejEskf,
@@ -223,6 +240,7 @@ pub struct GekkZeroEngine {
 }
 
 impl GekkZeroEngine {
+    /// An engine without a position. The first plausible fix gives it one.
     pub fn new(cfg: EngineConfig) -> Self {
         Self {
             cfg,
@@ -284,6 +302,7 @@ impl GekkZeroEngine {
         }
     }
 
+    /// Tell the engine how hot the device is. It only sets `THERMAL_SHEDDING` in `context_flags`.
     pub fn set_thermal_state(&mut self, state: ThermalState) {
         self.thermal_state = state;
         if matches!(state, ThermalState::Serious | ThermalState::Critical) {
@@ -293,6 +312,8 @@ impl GekkZeroEngine {
         }
     }
 
+    /// Call with `true` while the vehicle itself is carried (ferry, car train, tow truck): there the
+    /// phone feels a car that stands, while GNSS sees it move.
     pub fn set_transit_ambiguity(&mut self, active: bool) {
         if active {
             self.context_flags |= context_flags::TRANSIT_AMBIGUITY;
@@ -326,6 +347,10 @@ impl GekkZeroEngine {
     }
 
     /// Drain all events up to `now_mono_ns - reorder_window_ns` and emit updated solution.
+    ///
+    /// Events stamped more than 1 s after `now_mono_ns` are discarded. Without new events the solution
+    /// goes on, and is [`IntegrityState::JammedDenied`] once GNSS has been missing for 2 s. If
+    /// `now_mono_ns` goes back by more than 1 s, the engine starts afresh.
     pub fn step(&mut self, now_mono_ns: u64) -> PositionSolution {
         self.advance(
             now_mono_ns,
@@ -1781,10 +1806,12 @@ impl GekkZeroEngine {
         m
     }
 
+    /// What the last `step` or `flush` returned.
     pub fn last_solution(&self) -> &PositionSolution {
         &self.last_solution
     }
 
+    /// What the last map matching call found.
     pub fn last_map_match(&self) -> Option<MatchEstimate> {
         self.last_map_match
     }

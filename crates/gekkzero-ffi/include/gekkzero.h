@@ -1,4 +1,4 @@
-/* GekkZero C ABI v1 — exact layout verified against Rust `gekkzero-ffi` (clang C11 + rustc).
+/* GekkZero C ABI v2 — exact layout verified against Rust `gekkzero-ffi` (clang C11 + rustc).
  *
  * Ownership & threading
  * - gekkzero_engine_create() returns a handle that you own (NULL if the tier is unknown). Release it

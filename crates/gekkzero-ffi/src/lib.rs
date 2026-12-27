@@ -1,4 +1,4 @@
-//! Stable C ABI v1 for `GekkZero` (Swift XCFramework, Android NDK/JNI, C/C++, Python).
+//! C ABI v2 for `GekkZero` (Swift XCFramework, Android NDK/JNI, C/C++, Python).
 //!
 //! Safety & Audit fixes applied (Systems Audit #1, #2, #9, #10):
 //! - Uses `u8` (`0`/`1`) DTO fields instead of raw C `bool` to prevent UB on invalid bytes.
