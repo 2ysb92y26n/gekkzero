@@ -1887,28 +1887,22 @@ impl GekkZeroEngine {
             let (lat, lon, alt) =
                 tile_origin.enu_to_lla(Vec3::new(est.pos_m[0], est.pos_m[1], est.pos_m[2]));
             let meas_enu = origin.lla_to_enu(lat, lon, alt);
-            // Loose along-track variance (25 m 1σ) lets IMU/wheel speed own forward progress,
-            // while tighter cross-track (4.5 m 1σ) and deck height (3 m 1σ) bound lateral/Z drift.
-            let c = libm::cos(est.yaw_enu_rad);
-            let s = libm::sin(est.yaw_enu_rad);
-            let var_along = 25.0 * 25.0;
-            let var_cross = 4.5 * 4.5;
-            let var_z = 3.0 * 3.0;
-            let r_map = Mat3([
-                [
-                    c * c * var_along + s * s * var_cross,
-                    c * s * (var_along - var_cross),
-                    0.0,
-                ],
-                [
-                    c * s * (var_along - var_cross),
-                    s * s * var_along + c * c * var_cross,
-                    0.0,
-                ],
-                [0.0, 0.0, var_z],
-            ]);
-            self.eskf
-                .update_gnss_pos(meas_enu, r_map, chi2_threshold(3, Chi2Alpha::P1e3));
+            // The matcher's progress comes from our own prediction. The road
+            // supplies only a cross-track constraint and the deck height.
+            let to_filter = tile_origin.rotation_to(&origin);
+            let cross = to_filter.mul_vec(Vec3::new(
+                -libm::sin(est.yaw_enu_rad),
+                libm::cos(est.yaw_enu_rad),
+                0.0,
+            ));
+            let up = to_filter.mul_vec(Vec3::new(0.0, 0.0, 1.0));
+            self.eskf.update_road_position(
+                meas_enu,
+                cross,
+                up,
+                [4.5, 3.0],
+                chi2_threshold(2, Chi2Alpha::P1e3),
+            );
         }
         Some(est)
     }

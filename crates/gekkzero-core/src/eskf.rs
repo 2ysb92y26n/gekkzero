@@ -963,6 +963,52 @@ impl FejEskf {
         self.update_linear::<3>(&h, &nu, &r, 1e6).0
     }
 
+    /// Cross-track and deck-height observations of a point on a matched road.
+    /// `cross` and `up` are orthogonal unit vectors in filter ENU. The two
+    /// standard deviations are in metres, in that order.
+    pub fn update_road_position(
+        &mut self,
+        point_enu: Vec3,
+        cross: Vec3,
+        up: Vec3,
+        std_m: [f64; 2],
+        nis_gate: f64,
+    ) -> (f64, bool) {
+        let mut h = [[0.0; ERR_DIM]; 2];
+        h[0][IDX_P..IDX_P + 3].copy_from_slice(&cross.to_array());
+        h[1][IDX_P..IDX_P + 3].copy_from_slice(&up.to_array());
+        let delta = point_enu - self.p;
+        let nu = [cross.dot(delta), up.dot(delta)];
+        let [lateral, height] = std_m;
+        let r = [[lateral * lateral, 0.0], [0.0, height * height]];
+
+        // A full gain also fits pitch, forward speed and inertial biases to
+        // the same road at every match. Restrict the map correction to a
+        // lateral shift and a turn, plus an independent shift in height.
+        // A turn must rotate velocity with attitude, or the nonholonomic
+        // constraint sees an artificial sideways speed. Attitude error is
+        // in the phone frame, while velocity is in ENU.
+        let up_phone = self.q_np.conj().to_mat3().mul_vec(up);
+        let dv_dyaw = up.cross(self.v);
+        self.update_linear_with_gain(&h, &nu, &r, nis_gate, |gain| {
+            let column = |i: usize, j: usize| Vec3::new(gain[i][j], gain[i + 1][j], gain[i + 2][j]);
+            let lateral = column(IDX_P, 0).dot(cross);
+            let height = column(IDX_P, 1).dot(up);
+            let yaw = column(IDX_THETA, 0).dot(up_phone);
+            *gain = [[0.0; 2]; ERR_DIM];
+            for (i, j, k) in [
+                (IDX_P, 0, cross.scale(lateral)),
+                (IDX_P, 1, up.scale(height)),
+                (IDX_THETA, 0, up_phone.scale(yaw)),
+                (IDX_V, 0, dv_dyaw.scale(yaw)),
+            ] {
+                for (a, value) in k.to_array().into_iter().enumerate() {
+                    gain[i + a][j] = value;
+                }
+            }
+        })
+    }
+
     /// GNSS 3D position update with explicit caller-supplied NIS gate.
     pub fn update_gnss_pos(&mut self, meas_enu: Vec3, r_pos: Mat3, nis_gate: f64) -> (f64, bool) {
         let mut h = [[0.0; ERR_DIM]; 3];
@@ -1105,6 +1151,17 @@ impl FejEskf {
         r: &[[f64; M]; M],
         nis_gate: f64,
     ) -> (f64, bool) {
+        self.update_linear_with_gain(h, nu, r, nis_gate, |_| {})
+    }
+
+    fn update_linear_with_gain<const M: usize>(
+        &mut self,
+        h: &[[f64; ERR_DIM]; M],
+        nu: &[f64; M],
+        r: &[[f64; M]; M],
+        nis_gate: f64,
+        constrain: impl FnOnce(&mut [[f64; M]; ERR_DIM]),
+    ) -> (f64, bool) {
         // S = H P Hᵀ + R
         let mut ph_t = [[0.0; M]; ERR_DIM];
         for i in 0..ERR_DIM {
@@ -1152,6 +1209,8 @@ impl FejEskf {
                 k_gain[i][j] = sum;
             }
         }
+        // Use the same constrained gain in the correction and the Joseph update.
+        constrain(&mut k_gain);
         // δx = K ν
         let mut dx = [0.0; ERR_DIM];
         for i in 0..ERR_DIM {
@@ -1842,6 +1901,75 @@ mod tests {
             eskf.cov[v][p] = eskf.cov[p][v];
         }
         eskf
+    }
+
+    #[test]
+    fn road_update_keeps_progress_even_with_correlated_height() {
+        let mut f = FejEskf::new(EskfConfig::default());
+        let along = Vec3::new(0.6, 0.8, 0.0);
+        let cross = Vec3::new(-0.8, 0.6, 0.0);
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        // Correlate deck height with progress and speed. An unrestricted
+        // gain would let the height observation reduce their variances.
+        let z = IDX_P + 2;
+        for (i, component) in [along.x, along.y].into_iter().enumerate() {
+            for (start, scale) in [(IDX_P, 6.0), (IDX_V, 2.0)] {
+                f.cov[z][start + i] = scale * component;
+                f.cov[start + i][z] = scale * component;
+            }
+        }
+        let along_var = |cov: Mat3| along.dot(cov.mul_vec(along));
+        let p0 = along_var(f.pos_cov_enu());
+        let v0 = along_var(f.vel_cov_enu());
+        let gate = chi2_threshold(2, Chi2Alpha::P1e3);
+        let point = along.scale(1000.0) + cross.scale(3.0) - up.scale(2.0);
+        for _ in 0..100 {
+            let (_, accepted) = f.update_road_position(point, cross, up, [4.5, 3.0], gate);
+            assert!(accepted);
+        }
+        assert!(along.dot(f.p).abs() < 1e-10);
+        assert!(along.dot(f.v).abs() < 1e-10);
+        assert!((along_var(f.pos_cov_enu()) - p0).abs() < 1e-10);
+        assert!((along_var(f.vel_cov_enu()) - v0).abs() < 1e-10);
+        assert!((cross.dot(f.p) - 3.0).abs() < 0.1);
+        assert!((f.p.z + 2.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_road_turn_preserves_forward_motion_with_a_rotated_phone() {
+        let mut f = FejEskf::new(EskfConfig::default());
+        // Rotate the phone 90° around forward, so yaw error is about phone Y.
+        f.q_np = Quat::exp(Vec3::new(core::f64::consts::FRAC_PI_2, 0.0, 0.0));
+        f.v = Vec3::new(15.0, 0.0, 0.0);
+        let cross = Vec3::new(0.0, 1.0, 0.0);
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (y, yaw) = (IDX_P + 1, IDX_THETA + 1);
+        f.cov[y][yaw] = 0.25;
+        f.cov[yaw][y] = 0.25;
+        let gate = chi2_threshold(2, Chi2Alpha::P1e3);
+        let (_, accepted) = f.update_road_position(cross, cross, up, [4.5, 3.0], gate);
+        assert!(accepted);
+        let angle = 0.25 / (25.0 + 4.5 * 4.5);
+        assert!((f.v.y - 15.0 * angle).abs() < 1e-10);
+        let forward = f.q_np.to_mat3().mul_vec(Vec3::new(1.0, 0.0, 0.0));
+        assert!((forward.y - libm::sin(angle)).abs() < 1e-10);
+        assert_eq!(f.v.x, 15.0);
+    }
+
+    #[test]
+    fn road_update_gates_both_observations_together() {
+        let mut f = FejEskf::new(EskfConfig::default());
+        let before = f.cov;
+        let cross = Vec3::new(0.0, 1.0, 0.0);
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let gate = chi2_threshold(2, Chi2Alpha::P1e3);
+        // Each component alone would pass. The joint innovation must fail.
+        let point = cross.scale(18.0) + up.scale(16.0);
+        let (nis, accepted) = f.update_road_position(point, cross, up, [4.5, 3.0], gate);
+        assert!((nis - (324.0 / 45.25 + 256.0 / 34.0)).abs() < 1e-10);
+        assert!(!accepted);
+        assert_eq!(f.p, Vec3::ZERO);
+        assert_eq!(f.cov, before);
     }
 
     #[test]
