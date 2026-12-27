@@ -28,7 +28,10 @@ fn every_scenario_ends_with_the_right_verdict() {
                 );
             }
             ScenarioKind::TunnelBlackout60s => assert!(score.saw_jammed_denied),
-            ScenarioKind::MarinaMultipathCanyon => assert!(score.saw_multipath_degraded),
+            ScenarioKind::MarinaMultipathCanyon => {
+                assert!(score.saw_multipath_degraded);
+                assert!(score.ate_2d_rmse_m < 2.0, "{name}: {}", score.ate_2d_rmse_m);
+            }
             ScenarioKind::UrbanStopAndGo
             | ScenarioKind::UrbanPortraitMount
             | ScenarioKind::UrbanAppSuspended => {
@@ -45,6 +48,25 @@ fn every_scenario_ends_with_the_right_verdict() {
             _ => {}
         }
     }
+}
+
+/// At a tunnel mouth the velocity itself may be biased for several seconds.
+#[test]
+fn multipath_with_a_biased_velocity_keeps_the_fade_penalty() {
+    let mut sc = generate_scenario(ScenarioKind::MarinaMultipathCanyon, 42);
+    let start = sc.fault_start_s.unwrap();
+    for event in &mut sc.events {
+        if let SensorEvent::Gnss(fix) = event {
+            let t = fix.mono_ns as f64 * 1e-9 - 1.0;
+            if (start..start + 10.0).contains(&t) {
+                fix.vel_enu_mps[0] += 2.0;
+            }
+        }
+    }
+    let (score, _) = evaluate_scenario(&sc, CapabilityTier::RawGnss);
+    assert!(score.saw_multipath_degraded);
+    assert_eq!(score.false_confirmed_spoofs, 0);
+    assert!(score.ate_2d_rmse_m < 5.0, "{}", score.ate_2d_rmse_m);
 }
 
 /// The attack is over before the engine notices: the genuine signal is what raises the alarm.

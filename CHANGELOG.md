@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `gekkzero-graphc` writes BLAKE3 archive digests (`digest_algo = 1`) instead of the dev FNV1a-256 digest (`digest_algo = 0`). `verify_digest` still checks legacy FNV1a-256 archives.
 
 ### Fixed
+- A poor position in a street canyon also weakened useful Doppler velocities. With raw multipath evidence, velocities that keep agreeing with both inertial predictions now retain their usual weight. The first disagreement restores the fade penalty for the rest of that stretch.
 - At each instant the motion constraint took a car that rocks on its springs for a slower one, so the speed could fade in long tunnels. It is now averaged over 2 s.
 - A car that creeps in a queue passed for a standing one, which spoiled the gyro bias and the heading.
 - A fix before the first motion sample laid the phone flat, whichever way it was mounted.
