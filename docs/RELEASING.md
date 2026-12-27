@@ -1,7 +1,10 @@
 # Releasing GekkZero
 
-For maintainers. A version on crates.io can never be changed or deleted, only yanked, so every check comes before the
-first upload.
+For maintainers. A version on crates.io can never be replaced. It can be yanked, and a whole crate can only be deleted
+under [narrow conditions](https://crates.io/policies), so every check comes before the first upload.
+
+You need Cargo 1.90 or later, Python 3.11 or later, and [`cargo-semver-checks`](https://crates.io/crates/cargo-semver-checks).
+Words in capitals, such as `VERSION`, stand for your own values.
 
 Four version numbers are independent of each other. A release changes only the first one:
 
@@ -18,9 +21,14 @@ Four version numbers are independent of each other. A release changes only the f
    `workspace.dependencies`. Run `cargo update --workspace` so that `Cargo.lock` follows. Before `1.0`, a breaking
    change needs a new minor version, and all crates share one version.
 2. Update `version` in `CITATION.cff` and the section of the version in `CHANGELOG.md`.
-3. Compare the public API with the last release: `cargo semver-checks --baseline-rev vLAST` for each library. It does not
-   see changed return and parameter types, so also read the diff of the `pub fn` lines. Every break belongs in the
-   changelog.
+3. Compare the public API with the last release, for each library that it already had:
+
+   ```bash
+   cargo semver-checks --release-type minor --baseline-rev vLAST -p gekkzero-core
+   ```
+
+   Without `--release-type minor` it reports nothing once the version has been raised. It does not see changed return and
+   parameter types, so also read the diff of the `pub fn` lines. Every break belongs in the changelog.
 4. Run the [full checks](../CONTRIBUTING.md#full-checks), and look at the packages:
 
    ```bash
@@ -32,10 +40,12 @@ Four version numbers are independent of each other. A release changes only the f
 
 5. Go through the open pull requests and issues. A known regression is a reason to wait.
 6. In the last pull request put the date into `CHANGELOG.md` and `date-released` into `CITATION.cff`. For the first
-   release also remove "The crates are not on crates.io yet" from `README.md`.
+   release also replace "The crates are not on crates.io yet" and the `git` dependency below it in `README.md` with
+   `cargo add gekkzero`.
 
 After the merge, note the full commit ID of `main`. Everything below uses this commit. Wait until its CI and CodeQL runs
-have succeeded.
+have succeeded. Then run **Prepare release assets** on `main` before anything else is merged: it always builds the newest
+commit, and the files must come from the published one. Keep the files for [step 4](#4-create-the-github-release).
 
 ## 2. Publish on crates.io
 
@@ -52,9 +62,9 @@ crates.io accepts [Trusted Publishing](https://crates.io/docs/trusted-publishing
 so the first upload needs a token.
 
 1. Sign in on crates.io with GitHub and confirm your email address.
-2. Check that the names are free: `cargo info NAME --registry crates-io` finds nothing.
-3. Create a token that expires after a day or two, with the scopes `publish-new` and `publish-update` and the crate
-   pattern `gekkzero*`.
+2. Check that the names are free: `cargo info NAME --registry crates-io` ends with "could not find".
+3. Create a token under Account Settings, API Tokens. Let it expire after a day or two, and give it only the scope
+   `publish-new` and the crate pattern `gekkzero*`. It then cannot change owners, yank, or update existing crates.
 4. Run `cargo login` and paste the token at its prompt. Never put it into a command, a file of the repository or a CI
    secret.
 5. Publish in this order. Each crate needs those before it:
@@ -77,10 +87,26 @@ so the first upload needs a token.
    cargo publish --locked -p gekkzero
    ```
 
-   crates.io lets an account create five new crates at once and then one every ten minutes. Check the present limits
-   first, or ask help@crates.io for a higher one. New versions of existing crates have a far higher limit.
-6. Run `cargo logout` and revoke the token on crates.io.
-7. Add a second owner to every crate: `cargo owner --add github:GekkGo:TEAM NAME`.
+   crates.io lets an account create five new crates at once and then one every ten minutes, so nine crates take about 40
+   minutes. Exceptions are rare. Check the [present limits](https://crates.io/docs/rate-limits) first. New versions of
+   existing crates have a higher limit: 30 at once, then one a minute.
+6. Run `cargo logout`, and revoke the token on crates.io. `cargo logout` alone only removes it from your computer.
+7. Add owners, see below.
+
+### Owners
+
+This needs no token. Sign in on crates.io, open Settings on the page of each crate and use **Add Owner**:
+
+- **A second person**, by crates.io user name. They must have signed in on crates.io before, and become an owner when they
+  accept the invitation. They get full rights and can even remove you, so choose someone you trust fully.
+- **A GitHub team**, as `github:GekkGo:TEAM`, if you want one. It is added at once. Its members can publish and yank, but not
+  change owners or set up Trusted Publishing, so a team does not replace the second person. You must be a member of the
+  team, and crates.io needs access to the organization: see
+  [GitHub permissions](https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions).
+
+To use `cargo owner --add` instead, create a separate token that expires after a day, with only the scope `change-owners`
+and the pattern `gekkzero*`. Log in with it, and afterwards log out and revoke it as in step 6. Do not add that scope to the
+publishing token.
 
 ### If it stops half way
 
@@ -89,15 +115,18 @@ Nothing is lost, and the crates that are up stay up. Do not change the commit.
 - **429, too many new crates:** wait until the time in the message.
 - **Timeout while waiting for the index:** the upload has usually worked. Look at `https://crates.io/crates/NAME`.
 - **Go on:** `cargo publish` refuses to start if one of the given crates is already up, so name only the missing ones with
-  `-p`. Its error message lists them.
-- **A crate is broken:** yank it with `cargo yank NAME@VERSION`, fix it on `main`, and publish a new patch version of all
-  crates. A version number cannot be used twice.
+  `-p`. These are the crate that failed and those that the message lists as "not been published yet".
+- **The token has expired:** revoke it and create a new one with the same scope.
+- **A crate is broken:** yank the version on the website: on the crate's page under Versions, in the menu of that version.
+  The publishing token cannot do it. Fix the crate on `main` and publish a new patch version of all crates. Crates that are
+  already up then need a token with the scope `publish-update`. A version number cannot be used twice.
 - **A token has leaked:** revoke it first, then check the versions and owners of every crate.
 
 ### Later versions
 
-Set up Trusted Publishing for each crate under Settings on crates.io: owner `GekkGo`, repository `gekkzero`, workflow
-`publish.yml`, environment `crates-io`. Then add that workflow. It should
+Set up Trusted Publishing for each crate under Settings on crates.io. You must own the crate yourself, not through a team,
+and have a confirmed email address. Enter the owner `GekkGo`, repository `gekkzero`, workflow `publish.yml` and
+environment `crates-io`. Then add that workflow. It should
 
 - start only by `workflow_dispatch` on `main`, and only make a dry run unless told otherwise,
 - take the commit ID as an input and stop if it is not the one it runs on,
@@ -106,15 +135,24 @@ Set up Trusted Publishing for each crate under Settings on crates.io: owner `Gek
   `id-token: write`, for `rust-lang/crates-io-auth-action` pinned to a commit,
 - skip crates whose version is already on crates.io, so that it can be run again.
 
-Afterwards turn off token publishing for each crate on crates.io.
+After it has worked once, turn on "Require trusted publishing for all new versions" for each crate. It then refuses
+tokens. A crate that is new in a later version needs a token for its first upload again.
 
 ## 3. Check the upload
 
 - Each crate's page shows the version, its README and `Apache-2.0 OR MIT`.
 - `https://docs.rs/NAME/VERSION` has been built for every library. That can take a while.
-- In an empty folder: `cargo init --name try && cargo add gekkzero && cargo build`, and
-  `cargo install --locked gekkzero-cli --root ./try && ./try/bin/gekkzero bench --verify-determinism`. The digests must be
-  those of the repository.
+- In an empty folder outside the repository, this works, and the digests are those of the same command in the repository
+  (`cargo run --locked --release -p gekkzero-cli -- bench --verify-determinism`):
+
+  ```bash
+  cargo init --name gz_consumer
+  cargo add gekkzero
+  cargo build
+  cargo install --locked gekkzero-cli --root ./tools
+  ./tools/bin/gekkzero bench --verify-determinism
+  ```
+
 - `.cargo_vcs_info.json` in the downloaded packages names the commit.
 
 ## 4. Create the GitHub release
@@ -123,9 +161,15 @@ To get a DOI, switch the repository on in Zenodo's GitHub settings **before** th
 are created afterwards. It reads `CITATION.cff`. Do not add a `.zenodo.json`, because Zenodo would then ignore
 `CITATION.cff`. Try it on [sandbox.zenodo.org](https://sandbox.zenodo.org) first if you have not used it before.
 
-1. Run **Prepare release assets** on `main` and [verify the files](../SECURITY.md#verifying-release-assets). Its commit must
-   be the published one, so do this before anything else is merged.
-2. Create the tag `vVERSION` on that commit, signed if you have a key: `git tag -s vVERSION COMMIT`. Push it.
+1. Take the files that **Prepare release assets** built in step 1 and [verify them](../SECURITY.md#verifying-release-assets)
+   with the commit that you published.
+2. Create the tag on that commit and push it. With a signing key use `-s` instead of `-a`:
+
+   ```bash
+   git tag -a vVERSION -m "GekkZero VERSION" COMMIT
+   git push origin vVERSION
+   ```
+
 3. Create the release from the tag with those files. Name the commit, the platform of the library and the security
    advisories that apply, and link the changelog.
 
