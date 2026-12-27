@@ -1,5 +1,5 @@
 //! End-to-end integration test: `.ggtile` v2 road graph compiled by `gekkzero-graphc`
-//! wired into `GekkZeroEngine` during a 60 s GPS tunnel blackout with gyro bias drift.
+//! wired into `GekkZeroEngine` during a 60 s GPS tunnel blackout with inertial drift.
 
 use gekkzero_core::math::{EnuOrigin, Quat, Vec3};
 use gekkzero_core::types::{
@@ -44,11 +44,26 @@ fn straight_corridor_archive(origin_lat: f64, origin_lon: f64, base_z_m: f64) ->
     archive
 }
 
-fn drive_tunnel(with_map: bool, tile: &TileView<'_>) -> (f64, u32, bool) {
+#[derive(Debug)]
+struct TunnelResult {
+    cross_m: f64,
+    along_m: f64,
+    along_sigma_m: f64,
+    hpl_m: f64,
+    mask: u32,
+    matched: bool,
+}
+
+fn drive_tunnel(
+    tile: &TileView<'_>,
+    match_ticks: Option<u64>,
+    gyro_bias: f64,
+    accel_bias: f64,
+) -> TunnelResult {
     let origin = EnuOrigin::new(25.20, 55.27, 0.0);
     let cfg = EngineConfig {
         mount: Some(Quat::IDENTITY),
-        has_map_graph: with_map,
+        has_map_graph: match_ticks.is_some(),
         ..EngineConfig::default()
     };
     let mut engine = GekkZeroEngine::new(cfg);
@@ -60,11 +75,11 @@ fn drive_tunnel(with_map: bool, tile: &TileView<'_>) -> (f64, u32, bool) {
         let mono_ns = 1_000_000_000 + tick * 10_000_000;
         let east_m = speed_mps * t;
         let in_tunnel = (30.0..90.0).contains(&t);
-        // Inject a constant yaw-rate bias during the tunnel so pure DR curves north.
-        let gyro_z = if in_tunnel { 0.008 } else { 0.0 };
+        let gyro_z = if in_tunnel { gyro_bias } else { 0.0 };
+        let accel_x = if in_tunnel { accel_bias } else { 0.0 };
         engine.push_event(SensorEvent::Imu(ImuSample {
             mono_ns,
-            accel_mps2: [0.0, 0.0, 9.7897],
+            accel_mps2: [accel_x, 0.0, 9.7897],
             gyro_rad_s: [0.0, 0.0, gyro_z],
             die_temp_c: f32::NAN,
         }));
@@ -100,7 +115,7 @@ fn drive_tunnel(with_map: bool, tile: &TileView<'_>) -> (f64, u32, bool) {
             }));
         }
         engine.step(mono_ns);
-        if with_map && tick % 100 == 0 && tick >= 200 {
+        if tick >= 200 && match_ticks.is_some_and(|period| tick % period == 0) {
             if let Some(est) = engine.apply_map_match_tile(tile) {
                 if !est.is_fork_ambiguous
                     && engine.last_solution().integrity == IntegrityState::JammedDenied
@@ -112,27 +127,68 @@ fn drive_tunnel(with_map: bool, tile: &TileView<'_>) -> (f64, u32, bool) {
     }
     let sol = engine.last_solution();
     let enu = origin.lla_to_enu(sol.lat_deg, sol.lon_deg, sol.alt_ellipsoid_m);
-    (enu.y.abs(), sol.observability_mask, matched)
+    let elapsed_s = (sol.mono_ns - 1_000_000_000) as f64 * 1e-9;
+    TunnelResult {
+        cross_m: enu.y.abs(),
+        along_m: (enu.x - speed_mps * elapsed_s).abs(),
+        along_sigma_m: sol.cov_enu_m2[0].sqrt(),
+        hpl_m: sol.hpl_m as f64,
+        mask: sol.observability_mask,
+        matched,
+    }
+}
+
+fn corridor(archive: &[u8]) -> TileView<'_> {
+    let header = TileHeaderV2::decode(archive).expect("valid header");
+    let cell = gekkzero_graph::lat_lon_to_s2_hilbert(25.20, 55.27, 13).expect("valid cell");
+    let tile_slice = header.lookup_tile_slice(archive, cell).expect("tile found");
+    TileView::parse(tile_slice).expect("valid tile")
 }
 
 #[test]
 fn map_match_reduces_cross_track_drift_in_60s_tunnel() {
     let archive = straight_corridor_archive(25.20, 55.27, 0.0);
-    let header = TileHeaderV2::decode(&archive).expect("valid header");
-    let cell = gekkzero_graph::lat_lon_to_s2_hilbert(25.20, 55.27, 13).expect("valid cell");
-    let tile_slice = header
-        .lookup_tile_slice(&archive, cell)
-        .expect("tile found");
-    let tile = TileView::parse(tile_slice).expect("valid tile");
+    let tile = corridor(&archive);
+    // A constant yaw-rate bias makes pure DR curve north.
+    let free = drive_tunnel(&tile, None, 0.008, 0.0);
+    let aided = drive_tunnel(&tile, Some(100), 0.008, 0.0);
+    let (cross_no_map, cross_with_map) = (free.cross_m, aided.cross_m);
 
-    let (cross_no_map, mask_no_map, _) = drive_tunnel(false, &tile);
-    let (cross_with_map, mask_with_map, matched) = drive_tunnel(true, &tile);
-
-    assert_eq!(mask_no_map & observability::HAS_MAP_GRAPH, 0);
-    assert_ne!(mask_with_map & observability::HAS_MAP_GRAPH, 0);
-    assert!(matched, "expected unambiguous tunnel match during outage");
+    // Correcting lateral drift must not turn into a large speed error.
+    assert!(aided.along_m <= aided.hpl_m, "{aided:?}");
+    assert_eq!(free.mask & observability::HAS_MAP_GRAPH, 0);
+    assert_ne!(aided.mask & observability::HAS_MAP_GRAPH, 0);
+    assert!(
+        aided.matched,
+        "expected unambiguous tunnel match during outage"
+    );
     assert!(
         cross_with_map < cross_no_map,
         "expected map-aided cross-track drift ({cross_with_map:.2} m) < graph-free ({cross_no_map:.2} m)"
     );
+}
+
+#[test]
+fn a_straight_road_does_not_locate_the_car_along_it() {
+    let archive = straight_corridor_archive(25.20, 55.27, 0.0);
+    let tile = corridor(&archive);
+    // 0.05 m/s² for 60 s gives about 90 m of free along-road drift.
+    let free = drive_tunnel(&tile, None, 0.0, 0.05);
+    assert!(
+        free.along_m > 75.0 && free.along_m <= free.hpl_m,
+        "{free:?}"
+    );
+    // At 100 Hz these periods are 5 s, 1 s and 0.2 s.
+    for ticks in [500, 100, 20] {
+        let run = drive_tunnel(&tile, Some(ticks), 0.0, 0.05);
+        assert!(run.matched, "{ticks} ticks: {run:?}");
+        assert!(run.along_m <= run.hpl_m, "{ticks} ticks: {run:?}");
+        // Compare the east component directly. A large north variance
+        // could otherwise mask an overconfident forward estimate in HPL.
+        let change = (run.along_sigma_m - free.along_sigma_m).abs();
+        assert!(
+            change < 0.01 * free.along_sigma_m,
+            "{ticks} ticks: {run:?}, free: {free:?}"
+        );
+    }
 }
