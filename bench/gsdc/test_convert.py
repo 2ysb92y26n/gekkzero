@@ -1,0 +1,173 @@
+"""Run with python3 -m unittest discover -s bench/gsdc from the repository root."""
+
+import math
+import os
+import shutil
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+import convert
+
+FIXTURE = Path(__file__).parent / "fixture"
+
+
+class Conversion(unittest.TestCase):
+    def test_logger_order_and_units(self):
+        events = list(convert.events(FIXTURE, False, Counter()))
+        self.assertEqual(len(events), 10)
+        imu, raw, fix = events[0]["Imu"], events[1]["RawGnss"], events[2]["Gnss"]
+        self.assertEqual(imu["mono_ns"], 9007199264740993)
+        self.assertEqual(imu["accel_mps2"], [0, 0, 9.81])
+        self.assertEqual(imu["gyro_rad_s"], [0, 0, 0])
+        self.assertEqual(raw["mono_ns"], 2**53 + 1)
+        self.assertLess(raw["mono_ns"], imu["mono_ns"])
+        self.assertEqual(raw["full_bias_nanos"], -1384035138000000001)
+        self.assertEqual(raw["sv_count"], 2)
+        self.assertIsNone(raw["median_cn0_resid_dbhz"])
+        self.assertEqual(fix["mono_ns"], raw["mono_ns"])
+        self.assertEqual(fix["utc_ns"], 1700000000000000000)
+        self.assertFalse(fix["has_velocity"])
+        self.assertIsNone(fix["h_acc_m"])
+        self.assertEqual((fix["lat_deg"], fix["lon_deg"], fix["alt_ellipsoid_m"]), (0, 0, 0))
+
+    def test_split_tables_are_explicit(self):
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work) / "phone"
+            shutil.copytree(FIXTURE, drive, ignore=shutil.ignore_patterns("supplemental"))
+            with self.assertRaisesRegex(ValueError, "merge-by-time"):
+                list(convert.events(drive, False, Counter()))
+            split = list(convert.events(drive, True, Counter()))
+        combined = list(convert.events(FIXTURE, False, Counter()))
+        self.assertNotEqual(split, combined)
+        for kind in ("Imu", "Gnss", "RawGnss"):
+            self.assertEqual([x for x in split if kind in x], [x for x in combined if kind in x])
+
+    def test_integer_clocks_only(self):
+        self.assertEqual(convert.integer("-1.37814834837619E+018"), -1378148348376190000)
+        for value in ("2.5", "nan", "inf", ""):
+            with self.assertRaises(ValueError):
+                convert.integer(value)
+        for value in ("0", "", "-1"):
+            with self.assertRaisesRegex(ValueError, "boot clock"):
+                convert.stamp(dict(MessageType="Raw", ChipsetElapsedRealtimeNanos=value))
+
+    def test_stale_and_future_gyros(self):
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work)
+            shutil.copy(FIXTURE / "device_gnss.csv", drive)
+            (drive / "device_imu.csv").write_text(
+                "MessageType,elapsedRealtimeNanos,MeasurementX,MeasurementY,MeasurementZ\n"
+                "UncalAccel,1,0,0,9.8\nUncalGyro,5,0,0,0\nUncalAccel,4,0,0,9.8\n"
+                "UncalAccel,20000005,0,0,9.8\nUncalAccel,20000006,0,0,9.8\n"
+            )
+            counts = Counter()
+            imu = [x["Imu"] for x in convert.events(drive, True, counts) if "Imu" in x]
+        self.assertEqual([s["mono_ns"] for s in imu], [20000005])
+        self.assertEqual(counts["unpaired_accel"], 3)
+
+    def test_no_silent_epoch_merge(self):
+        rows = list(convert.rows(FIXTURE / "device_gnss.csv"))
+        with self.assertRaisesRegex(ValueError, "non-contiguous"):
+            list(convert.epochs(rows + rows[:1]))
+        rows[1]["WlsPositionYEcefMeters"] = "10"
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            convert.wls(rows[:2])
+
+    def test_calibrated_data_and_missing_fix(self):
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work)
+            shutil.copy(FIXTURE / "device_gnss.csv", drive)
+            (drive / "gnss_log.txt").write_text(
+                "# Gyro,elapsedRealtimeNanos,GyroXRadPerSec,GyroYRadPerSec,GyroZRadPerSec\n"
+                "# Accel,elapsedRealtimeNanos,AccelXMps2,AccelYMps2,AccelZMps2\n"
+                "# Raw,TimeNanos,FullBiasNanos,HardwareClockDiscontinuityCount,"
+                "ConstellationType,Svid,ChipsetElapsedRealtimeNanos\n"
+                "Gyro,100,1,0,0\nAccel,102,0,0,9.81\nRaw,20,-50,0,1,2,103\n"
+            )
+            counts = Counter()
+            events = list(convert.events(drive, False, counts))
+        self.assertEqual(events[0]["Imu"]["gyro_rad_s"], [1, 0, 0])
+        self.assertIsNone(events[1]["RawGnss"]["bias_nanos"])
+        self.assertEqual(counts["no_wls"], 1)
+        self.assertEqual(len(events), 2)
+
+    def test_equator_and_pole(self):
+        row = next(convert.rows(FIXTURE / "device_gnss.csv"))
+        row.update(WlsPositionXEcefMeters="0", WlsPositionYEcefMeters="6378147")
+        position = convert.wls([row])
+        self.assertAlmostEqual(position["lon_deg"], 90)
+        self.assertAlmostEqual(position["alt_ellipsoid_m"], 10)
+        row.update(WlsPositionYEcefMeters="0", WlsPositionZEcefMeters="6356752.314245")
+        position = convert.wls([row])
+        self.assertAlmostEqual(position["lat_deg"], 90)
+        self.assertAlmostEqual(position["alt_ellipsoid_m"], 0, places=5)
+        self.assertAlmostEqual(convert.horizontal_m(0, 180, 0, -180), 0)
+
+    def test_truth_is_for_scoring_only(self):
+        runner = os.environ.get("GSDC_RUNNER")
+        runner = Path(runner) if runner else None
+        with tempfile.TemporaryDirectory() as work:
+            drive = Path(work) / "phone"
+            shutil.copytree(FIXTURE, drive)
+            output = Path(work) / "example.mcap"
+            report = convert.convert(drive, output, runner=runner)
+            self.assertEqual(report["matched"], 3)
+            self.assertAlmostEqual(report["rms_m"], 3, places=5)
+            self.assertAlmostEqual(report["max_m"], 3, places=5)
+            self.assertEqual(report["hpl_covered"], 3)
+            trace = output.read_bytes()
+            self.assertTrue(trace.startswith(b"\x89MCAP0\r\n"))
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                convert.convert(drive, output, runner=runner)
+            truth = drive / "ground_truth.csv"
+            truth.write_text(truth.read_text().replace("0.00002694945852", "0"))
+            other = Path(work) / "other.mcap"
+            self.assertAlmostEqual(convert.convert(drive, other, runner=runner)["rms_m"], 0)
+            self.assertEqual(trace, other.read_bytes())
+            truth.unlink()
+            split = Path(work) / "split.mcap"
+            report = convert.convert(drive, split, merge_by_time=True, runner=runner)
+            self.assertEqual(report["order"], "merged by time")
+            self.assertIsNone(report["hpl_fraction"])
+            self.assertIn(b"gsdc-merged", split.read_bytes())
+
+
+class Metrics(unittest.TestCase):
+    def test_matching_and_coverage_denominators(self):
+        truth = [
+            dict(UnixTimeMillis=str(t), LatitudeDegrees=0, LongitudeDegrees=0)
+            for t in (1000, 2000, 3000)
+        ]
+
+        def solution(t, east, flagged="false"):
+            return dict(
+                mono_ns=t,
+                utc_ns=t * 1_000_000,
+                lat_deg=0,
+                lon_deg=math.degrees(east / 6378137),
+                hpl_m=3.5,
+                overbound=flagged,
+            )
+
+        report = convert.score(
+            truth,
+            [
+                solution(950, 7),
+                solution(1000, 3),
+                solution(2100, 8),
+                solution(2100, 4, "true"),
+                solution(3101, 0),
+            ],
+        )
+        self.assertEqual((report["matched"], report["reference"]), (2, 3))
+        self.assertAlmostEqual(report["rms_m"], math.sqrt(12.5))
+        self.assertAlmostEqual(report["max_m"], 4)
+        self.assertEqual(report["hpl_fraction"], 0.5)
+        self.assertEqual(report["overbound"], 1)
+        self.assertEqual(report["overbound_fraction"], 0)
+        self.assertIsNone(convert.score(truth, [solution(1000, 1)])["overbound_fraction"])
+        empty = convert.score(truth, [])
+        for key in ("rms_m", "max_m", "hpl_fraction", "overbound_fraction"):
+            self.assertIsNone(empty[key])

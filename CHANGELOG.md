@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `bench/gsdc`: convert Smartphone Decimeter Challenge phone logs to MCAP and measure horizontal errors and empirical HPL coverage against optional ground truth.
 - `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth, and their results. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
 - `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives.
 - `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
