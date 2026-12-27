@@ -3180,22 +3180,25 @@ mod tests {
         for moving in [0.0, 1.0] {
             let mut trip = Trip::new(15.0 * moving);
             let drive = |trip: &mut Trip, rounds: usize| {
-                let mut trusted = 0;
+                let mut nominal_samples = 0;
                 for (accel, turn_rate) in
                     [(-1.5, 0.0), (0.0, 0.2), (1.5, 0.0), (0.0, 0.0)].repeat(rounds)
                 {
                     trip.turn_rate = turn_rate * moving;
                     trip.drive(7.0, accel * moving, |sol| {
-                        trusted += u32::from(sol.integrity == IntegrityState::Nominal);
+                        nominal_samples += u32::from(sol.integrity == IntegrityState::Nominal);
                     });
                 }
-                trusted
+                nominal_samples
             };
             drive(&mut trip, 2);
             assert_nominal(trip.eng.last_solution());
             trip.position_error = Vec3::new(4_000.0, -3_000.0, 0.0);
-            let trusted = drive(&mut trip, 25);
-            assert!(trusted < 100, "{trusted}");
+            let nominal_samples = drive(&mut trip, 25);
+            assert!(
+                nominal_samples < 100,
+                "unexpected nominal samples during simulated offset: {nominal_samples}"
+            );
             trip.position_error = Vec3::ZERO;
             drive(&mut trip, 5);
             assert_nominal(trip.eng.last_solution());
