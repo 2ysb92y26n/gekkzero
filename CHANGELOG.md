@@ -5,42 +5,87 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - Unreleased
+
+The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-from-020) for what breaks.
+
 ### Added
-- `bench/gsdc`: convert Smartphone Decimeter Challenge phone logs to MCAP and measure horizontal errors and empirical HPL coverage against optional ground truth.
-- `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth, and their results. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test.
-- `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives.
-- `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution.
-- `FejEskf::level_by` levels a phone anew.
-- `gekkzero-graph`: `TileHeaderV2::verify_digest` checks BLAKE3 content digests (`digest_algo = 1`) over header metadata and length-framed sections, and `blake3_content_digest` computes them without allocation or `unsafe`.
+- The crate `gekkzero`: the engine and the types a host needs in one dependency. It only re-exports them, and is `no_std` without features. The feature `runtime` adds the ring buffers of `gekkzero-runtime`.
+- `GekkZeroEngine::update_map_match_tile`, `update_map_match_archive`, `apply_map_match_tile`, `apply_map_match_archive` and `last_map_match` run the road matcher from the Rust engine. The `apply_*` methods correct the filter only without GNSS and with `EngineConfig::has_map_graph`, which is off by default ([#14](https://github.com/GekkGo/gekkzero/pull/14)).
+- `gekkzero-graph`: `TileHeaderV2::verify_digest` checks BLAKE3 content digests (`digest_algo = 1`) over header metadata and length-framed sections, and `blake3_content_digest` computes them without allocation or `unsafe` ([#15](https://github.com/GekkGo/gekkzero/pull/15) by [@OussamaBouali88](https://github.com/OussamaBouali88)).
+- `FejEskf::level_by` levels a phone anew ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- `gekkzero-replay`: the example `score_events` replays JSONL sensor logs and prints one CSV line per solution ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- `bench/urbannav`: tests on recorded drives through Hong Kong with ground truth, and their results. A tunnel drive, and city drives with withheld fixes and added attacks. The pass marks were set before each test ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- `bench/spoofing`: results after the fixes for slow pulls and for refused positions, on drives of Google, attacks of Jammertest 2025 and the UrbanNav drives ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- `bench/gsdc`: convert Smartphone Decimeter Challenge phone logs to MCAP and measure horizontal errors and empirical HPL coverage against optional ground truth ([#31](https://github.com/GekkGo/gekkzero/pull/31) by [@daoyyy7777](https://github.com/daoyyy7777)).
+- Tests of the UrbanNav clock across midnight UTC ([#47](https://github.com/GekkGo/gekkzero/pull/47) by [@SaltGardenia](https://github.com/SaltGardenia)).
 
 ### Changed
-- **Breaking (Rust):** `FejEskf::update_nhc` takes every IMU sample with its duration, and returns `None` unless the averaged constraint was applied. `LayerState::eval_gnss_fix` has the new parameter `fading`.
+- **Breaking (Rust):** `FejEskf::update_nhc` takes every IMU sample with its duration, and returns `None` unless the averaged constraint was applied ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameters `is_pulling` and `fading` ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- **Breaking (Rust):** `AccusedTrack::follow` returns `track::Followed` instead of `bool`. It also tells that the signal has just left an accused track ([#46](https://github.com/GekkGo/gekkzero/pull/46)).
 - `EskfConfig::gyro_noise_std` is `0.0005` by default instead of `0.008`.
 - A missing speed accuracy counts as `0.2` times the accuracy of the position, at least `0.5 m/s`, instead of as `2 m/s`.
 - A standstill is noticed about 2.5 s after the car stopped, before within 1 to 2 s.
 - A false signal that is pulled away and also feigns a growing weakness is noticed later: at `3 m/s` after about 22 s, before after 7 s. At `2 m/s` it is noticed after about 25 s.
 - After an outage or an attack during which dead reckoning got too uncertain to judge a position, the position of GNSS is used at once, but reported as `RecoveryAcquisition` with the radius from before. It counts as proven when the signal moves like the phone, when dead reckoning confirms it, after three `OSNMA` passes, or after 5 minutes, and after an attack 30 minutes. A phone that is carried about but not driven therefore stays longer in `RecoveryAcquisition`.
-- The engine runs a second filter without GNSS, so an IMU sample costs about 1.8 times as much and `GekkZeroEngine` is about 7 kB larger.
-- **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameter `is_pulling`.
-- **Breaking (Rust):** `AccusedTrack::follow` returns `Followed`, which also tells that the signal has just left an accused track.
+- `gekkzero-graphc` writes BLAKE3 archive digests (`digest_algo = 1`) instead of the dev FNV1a-256 digest (`digest_algo = 0`). `verify_digest` still checks legacy FNV1a-256 archives ([#15](https://github.com/GekkGo/gekkzero/pull/15) by [@OussamaBouali88](https://github.com/OussamaBouali88)).
 - All benchmark digests have changed.
-- `gekkzero-graphc` writes BLAKE3 archive digests (`digest_algo = 1`) instead of the dev FNV1a-256 digest (`digest_algo = 0`). `verify_digest` still checks legacy FNV1a-256 archives.
 
 ### Fixed
-- During a GNSS outage the optional Rust map matcher counted its own prediction of progress along a road as a new fix. It now constrains cross-track position and deck height, preserving along-road uncertainty on a straight road.
-- A poor position in a street canyon also weakened useful Doppler velocities. With raw multipath evidence, velocities that keep agreeing with both inertial predictions now retain their usual weight. The first disagreement restores the fade penalty until integrity returns to `Nominal`, even if the raw multipath flag flickers.
+- During a GNSS outage the optional Rust map matcher counted its own prediction of progress along a road as a new fix, so `hpl_m` got too small. It now constrains cross-track position and deck height, preserving along-road uncertainty on a straight road ([#43](https://github.com/GekkGo/gekkzero/pull/43) by [@daoyyy7777](https://github.com/daoyyy7777)).
+- A poor position in a street canyon also weakened useful Doppler velocities. With raw multipath evidence, velocities that keep agreeing with both inertial predictions now retain their usual weight. The first disagreement restores the fade penalty until integrity returns to `Nominal`, even if the raw multipath flag flickers ([#30](https://github.com/GekkGo/gekkzero/pull/30) by [@daoyyy7777](https://github.com/daoyyy7777)).
+- Map matching keeps a newly recovered road when all 16 hypothesis slots are occupied, replacing the weakest hypothesis instead of silently dropping the road ([#16](https://github.com/GekkGo/gekkzero/pull/16) by [@OussamaBouali88](https://github.com/OussamaBouali88)).
 - At each instant the motion constraint took a car that rocks on its springs for a slower one, so the speed could fade in long tunnels. It is now averaged over 2 s.
 - A car that creeps in a queue passed for a standing one, which spoiled the gyro bias and the heading.
 - A fix before the first motion sample laid the phone flat, whichever way it was mounted.
 - One pothole passed for a hand on the phone, and the mounting was forgotten.
 - Motion samples that the host stamps on arrival made a rattling phone seem to turn.
 - The heading drifted in tunnels, for the filter trusted the gyro too little, and a mounting that was not known at the entry was never found inside.
-- A pull at 2 m/s took the filter along, which then blamed its own tilt. A second filter that sees no GNSS now shows it after 25 s, and the engine goes back to where that filter is.
-- A false position that had been refused was accepted once dead reckoning had become uncertain enough, and shown as `Nominal` with a small radius.
-- After a pull of about 28 s or more the true signal could stay refused for up to 30 minutes, while dead reckoning drifted by kilometres. The averaged evidence against the pull outlived it by a fix or two and was held against the true signal, or the return of the true signal passed for a new pull. When a signal leaves an accused track, the detectors now start afresh, and a pull goes on only if the next three fixes still run away.
+- After a pull of about 28 s or more the true signal could stay refused for up to 30 minutes, while dead reckoning drifted by kilometres. The averaged evidence against the pull outlived it by a fix or two and was held against the true signal, or the return of the true signal passed for a new pull. When a signal leaves an accused track, the detectors now start afresh, and a pull goes on only if the next three fixes still run away ([#46](https://github.com/GekkGo/gekkzero/pull/46)). 0.2.0 did not have this fault: it came with [#17](https://github.com/GekkGo/gekkzero/pull/17).
+- False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
+- The comments of `gekkzero.h` and `gekkzero-ffi` called the C ABI version 1. It has been 2 since 0.2.0.
+
+### Security
+- A pull at 2 m/s took the filter along, which then blamed its own tilt. A second filter that sees no GNSS now shows it after 25 s, and the engine goes back to where that filter is ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- A false position that had been refused was accepted once dead reckoning had become uncertain enough, and shown as `Nominal` with a small radius ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
 - A signal that drove off gently while the phone stood was followed, if the phone had not been driven yet.
 - An accusation was cleared by a stop of the signal although the phone had been steady all along.
-- False spoofing alarms when a signal fades at a tunnel or among high buildings, when fixes get better by degrees after an outage, and when a receiver's velocity errs in one direction for some seconds.
+- GitHub Actions are pinned to commits, permissions are narrowed, new dependencies are reviewed, and release files can be built with signed attestations ([#29](https://github.com/GekkGo/gekkzero/pull/29)).
+
+### Performance
+- The engine runs a second filter without GNSS, so an IMU sample costs about 1.8 times as much and `GekkZeroEngine` is about 7 kB larger ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
+- `gekkzero-fusion`: the example `imu_bench` times the processing of IMU samples in a steady state ([#44](https://github.com/GekkGo/gekkzero/pull/44) by [@daoyyy7777](https://github.com/daoyyy7777)).
+
+### Documentation
+- Each crate has its own README, whose Rust examples are compiled and run by the tests. The sensor samples, solutions and settings say units, missing values and limits.
+- [NOTICE](NOTICE) and [CITATION.cff](CITATION.cff) ([#27](https://github.com/GekkGo/gekkzero/pull/27)), and an easier start for contributors ([#28](https://github.com/GekkGo/gekkzero/pull/28), [#42](https://github.com/GekkGo/gekkzero/pull/42)).
+- [docs/RELEASING.md](docs/RELEASING.md) describes how to publish a version.
+
+### Packaging
+- Every package contains `LICENSE-APACHE`, `LICENSE-MIT` and `NOTICE`. CI checks them, the versions and the packaged files.
+- `gekkzero-ffi` is marked as not published on crates.io. C and C++ hosts use the files of the GitHub release.
+
+### Compatibility
+- **C ABI:** still version `2`. Symbols, layouts and return codes are unchanged. The engine behind them behaves differently, see above.
+- **Road tiles:** still `.ggtile` v2, and archives of 0.2.0 can still be read and checked. 0.2.0 reads the new archives but cannot check their digest: its `verify_digest` returns `None`.
+- **Traces:** the MCAP and JSONL formats are unchanged.
+- **Rust:** the minimum version is still 1.85.
+
+### Known limitations
+- After a slow pull the engine can still refuse the true signal for a long time if it had already believed the pull, or if the pull began before the engine knew its heading.
+- Pulls that begin gently are mostly missed, false alarms still happen, and no attack on a moving car has been tested: [bench/spoofing](bench/spoofing/README.md).
+- With the u-blox M8T logs of UrbanNav the engine does worse than the receiver alone: [bench/urbannav](bench/urbannav/README.md).
+- Map matching is not available from C or WebAssembly, and there is no importer for OpenStreetMap or Overture roads yet.
+
+### Upgrading from 0.2.0
+- **Hosts that only use `GekkZeroEngine::new`, `push_event`, `step` and `flush`** compile without changes. Depending on the crate `gekkzero` instead of `gekkzero-fusion` and `gekkzero-core` is optional: the types are the same.
+- **If you set `EskfConfig::gyro_noise_std` yourself**, compare it with the new default `0.0005`. The old `0.008` makes the heading drift in tunnels.
+- **If you call `FejEskf::update_nhc`**, call it for every IMU sample, pass its duration `dt` in seconds before the gate, and expect `None` most of the time.
+- **If you call `LayerState::eval_gnss_fix`**, pass `is_pulling = false` and `fading = 1.0` for the behaviour without the new evidence.
+- **If you call `AccusedTrack::follow`**, read the field `unresolved` for the old answer.
+- **If you compare benchmark digests or trust states with stored ones**, record them again.
+- **If you react to `RecoveryAcquisition`**, expect it for longer after an attack or a long outage, up to 30 minutes for a phone that is not driven.
 
 ## [0.2.0] - 2026-12-26
 
@@ -106,7 +151,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The benchmark counts false alarms in every scenario, and its jammer scenario no longer simulates a stopped receiver clock.
 - `record-mcap` never overwrites the log that it reads, and reports a full disk as such.
 - Map matching no longer depends on the call rate and recovers from a wrong road, a U-turn or a lasting position bias.
-- Map matching keeps a newly recovered road when all 16 hypothesis slots are occupied, replacing the weakest hypothesis instead of silently dropping the road.
 - S2 cells on cube edges match Google's S2, and road heights are exact for any base height.
 - Demo: scrubbing or injecting no longer rewrites past seconds, the HPL ring is to scale, the page fits phones, and it says why the engine cannot run.
 - `demo/build.sh` works with `CARGO_TARGET_DIR` set.
