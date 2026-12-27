@@ -613,12 +613,13 @@ impl GekkZeroEngine {
 
     /// Take a new reference from the filter every half window (RFC §5.2 M3 caps its age at 12-15 s).
     /// Only if a suspicion builds up while the signal is poor, the old one stays for twice its time.
+    /// The filter knows the speed of a standing car, while a reference of its own would drift.
     fn renew_shadows(&mut self) {
         let window_s = self.shadow.max_window_s;
         let hold = self.fsm.state == IntegrityState::DegradedMultipath
             && self.is_shadow_suspicious()
             && self.shadow.age_s < 2.0 * window_s;
-        if !self.shadow.active {
+        if !self.shadow.active || self.rest.is_still() {
             self.sync_shadows();
         } else if self.next_shadow.age_s >= 0.5 * window_s && !hold {
             self.shadow = self.next_shadow;
@@ -3320,6 +3321,21 @@ mod tests {
             assert!(trip.eng.last_solution().hpl_is_overbound);
             assert!(trip.heading_error() < 0.05, "{}", trip.heading_error());
             assert!(trip.horizontal_error() < 3.0, "{}", trip.horizontal_error());
+        }
+    }
+
+    /// A reference that drifts because of a levelling error must not contradict a car that stands.
+    #[test]
+    fn a_standing_car_is_not_accused() {
+        for error in [Vec3::new(0.03, 0.0, 0.0), Vec3::new(0.0, 0.03, 0.0)] {
+            let mut trip = Trip::new(15.0);
+            for accel in [0.0, -1.0, 0.0, 1.0, 0.0] {
+                trip.drive(6.0, accel, |_| {});
+            }
+            trip.drive(10.0, -1.5, |_| {});
+            trip.eng.eskf.q_np = Quat::exp(error).mul(trip.eng.eskf.q_np);
+            trip.eng.sync_shadows();
+            trip.drive(30.0, 0.0, assert_nominal);
         }
     }
 
