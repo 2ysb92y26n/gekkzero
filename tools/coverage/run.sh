@@ -10,12 +10,13 @@ mkdir -p "$out"
 [ $# -gt 0 ] || set -- rust python javascript
 
 rust() {
-  # Optimised like the released engine, or the scenario tests take very long.
+  # Optimised like the released engine, or the scenario tests take very long. cargo-nextest runs
+  # each test in its own process; threads of one process slow each other down on the counters.
   export CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_DEV_OPT_LEVEL=3
   cargo llvm-cov clean --workspace
-  cargo llvm-cov --no-report --locked --workspace --exclude gekkzero-wasm
-  cargo llvm-cov --no-report --locked -p gekkzero --all-features
-  cargo llvm-cov --no-report --locked -p gekkzero-wasm
+  cargo llvm-cov nextest --no-report --locked --workspace --exclude gekkzero-wasm
+  cargo llvm-cov nextest --no-report --locked -p gekkzero --all-features
+  cargo llvm-cov nextest --no-report --locked -p gekkzero-wasm
   cargo llvm-cov report --json --output-path "$out/rust.json"
   cargo llvm-cov report --summary-only | tee "$out/rust-lines.txt"
   cargo run --quiet --locked --manifest-path tools/coverage/statement-counter/Cargo.toml \

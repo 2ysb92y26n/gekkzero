@@ -102,20 +102,28 @@ fn flickering_multipath_does_not_turn_a_velocity_bias_into_a_spoof_alarm() {
 /// engine took the missing part of gravity for a change of speed.
 #[test]
 fn the_phone_pitches_with_the_road_in_the_tunnel_scenario() {
-    let largest_pitch_rate = |kind| {
-        generate_scenario(kind, 42)
-            .events
-            .iter()
-            .filter_map(|event| match event {
-                SensorEvent::Imu(imu) => Some(imu.gyro_rad_s[1].abs()),
-                _ => None,
-            })
-            .fold(0.0_f64, f64::max)
-    };
-    // Gyro noise and bias alone stay below about 0.01 rad/s; the ramps add a clear rate.
-    let level = largest_pitch_rate(ScenarioKind::MarinaMultipathCanyon);
-    let tunnel = largest_pitch_rate(ScenarioKind::TunnelBlackout60s);
-    assert!(tunnel > 2.0 * level, "tunnel {tunnel}, level road {level}");
+    let sc = generate_scenario(ScenarioKind::TunnelBlackout60s, 42);
+    let start = sc.fault_start_s.unwrap();
+    let imu: Vec<(f64, f64)> = sc
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            SensorEvent::Imu(imu) => Some((imu.mono_ns as f64 * 1e-9, imu.gyro_rad_s[1])),
+            _ => None,
+        })
+        .collect();
+    // The gyro bias, read on the level road before the tunnel.
+    let level: Vec<f64> = imu.iter().filter(|s| s.0 < start).map(|s| s.1).collect();
+    let bias = level.iter().sum::<f64>() / level.len() as f64;
+    // The largest pitch angle the gyro adds up to from then on.
+    let mut pitch = 0.0_f64;
+    let mut largest = 0.0_f64;
+    for pair in imu.windows(2).filter(|pair| pair[0].0 >= start) {
+        pitch += (pair[1].1 - bias) * (pair[1].0 - pair[0].0);
+        largest = largest.max(pitch.abs());
+    }
+    // The road falls and rises by about one metre per second at 20 m/s.
+    assert!(largest > 0.03, "largest pitch {largest} rad");
 }
 
 /// The attack is over before the engine notices: the genuine signal is what raises the alarm.
