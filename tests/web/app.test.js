@@ -236,3 +236,24 @@ test("the page and the host headers state the same content security policy", () 
   assert.equal(atHost, `${inPage}; frame-ancestors 'none'`);
   assert.match(inPage, /default-src 'none'; script-src 'self' 'wasm-unsafe-eval';/);
 });
+
+// Regression: the map had no text alternative, the tables could not be scrolled from the keyboard
+// and there was no way past the navigation.
+test("the map is described, wide tables take focus and the navigation can be skipped", () => {
+  const html = fs.readFileSync(path.join(DEMO, "index.html"), "utf8");
+  assert.match(html, /<canvas id="map" role="img" aria-label="[^"]{40,}"/);
+  assert.match(html, /<a class="skip" href="#main">/);
+  const scrolling = html.match(/<div class="scroll"[^>]*>/g);
+  assert.ok(scrolling.length >= 2);
+  for (const tag of scrolling) assert.match(tag, /tabindex="0" role="region" aria-label="/);
+});
+
+// Regression: a second click while "Copied" was shown left the button labelled that way.
+test("the copy button gets its label back after two quick clicks", async (t) => {
+  const page = await openPage({ reducedMotion: true });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await page.copy.fire("click");
+  await page.copy.fire("click");
+  t.mock.timers.tick(1800);
+  assert.equal(page.copy.textContent, "Copy");
+});
