@@ -73,11 +73,10 @@ Run the benchmark:
 cargo run --release -p gekkzero-cli -- bench --verify-determinism
 ```
 
-The crates are not on crates.io yet. Until then, depend on the repository and pin a commit you have reviewed:
+Add GekkZero to your Rust project:
 
-```toml
-[dependencies]
-gekkzero = { git = "https://github.com/GekkGo/gekkzero", rev = "FULL_COMMIT_ID" }
+```sh
+cargo add gekkzero
 ```
 
 Minimal Rust loop, of which [crates/gekkzero/examples/drive.rs](crates/gekkzero/examples/drive.rs) is a complete version (see [crates/gekkzero-ffi/examples/basic.c](crates/gekkzero-ffi/examples/basic.c) for C11/C++11):

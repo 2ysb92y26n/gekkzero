@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/GekkGo/gekkzero"
 url: "https://zero.gekkgo.com"
 version: "0.3.0"
-# Add `date-released: YYYY-MM-DD` in the last commit before the release, see docs/RELEASING.md.
+date-released: 2026-12-28
 license:
   - Apache-2.0
   - MIT
