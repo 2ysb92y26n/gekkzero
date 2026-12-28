@@ -212,3 +212,68 @@ fn straight_tunnel_with_combined_gyro_and_accel_biases() {
         }
     }
 }
+
+/// A host that holds a whole archive passes it as is: the engine finds the tile it is in.
+#[test]
+fn the_archive_entry_points_pick_the_tile_the_car_is_in() {
+    let early = straight_corridor_archive(25.20, 55.27, 0.0);
+    let cfg = EngineConfig {
+        mount: Some(Quat::IDENTITY),
+        has_map_graph: true,
+        ..EngineConfig::default()
+    };
+    let mut engine = GekkZeroEngine::new(cfg);
+    // Before the first fix there is no position to look up.
+    assert!(engine.update_map_match_archive(&early).is_none());
+    assert!(engine.apply_map_match_archive(&early).is_none());
+
+    // Ten seconds along the corridor, long enough to know the heading.
+    let origin = EnuOrigin::new(25.20, 55.27, 0.0);
+    for tick in 0..1_000u64 {
+        let mono_ns = 1_000_000_000 + tick * 10_000_000;
+        engine.push_event(SensorEvent::Imu(ImuSample {
+            mono_ns,
+            accel_mps2: [0.0, 0.0, 9.7897],
+            gyro_rad_s: [0.0, 0.0, 0.0],
+            die_temp_c: f32::NAN,
+        }));
+        if tick % 100 == 0 {
+            let (lat_deg, lon_deg, alt_ellipsoid_m) =
+                origin.enu_to_lla(Vec3::new(15.0 * tick as f64 * 0.01, 0.0, 0.0));
+            engine.push_event(SensorEvent::Gnss(GnssFix {
+                mono_ns,
+                utc_ns: 0,
+                lat_deg,
+                lon_deg,
+                alt_ellipsoid_m,
+                h_acc_m: 3.0,
+                v_acc_m: 5.0,
+                vel_enu_mps: [15.0, 0.0, 0.0],
+                speed_acc_mps: 0.4,
+                has_velocity: true,
+                is_mock_or_simulated: false,
+                is_accessory_gnss: false,
+                ext_time_delta_s: f32::NAN,
+            }));
+        }
+        engine.step(mono_ns);
+    }
+
+    // An archive is looked up by the cell of its tile's origin, so compile one for where the car is.
+    let car = engine.last_solution();
+    let archive = straight_corridor_archive(car.lat_deg, car.lon_deg, 0.0);
+
+    let found = engine
+        .update_map_match_archive(&archive)
+        .expect("the car is on the corridor");
+    assert!(found.cross_track_m.abs() < 1.0, "{found:?}");
+    let applied = engine.apply_map_match_archive(&archive).expect("same tile");
+    assert_eq!(applied.edge_id, found.edge_id);
+
+    // Not an archive, or one that covers another city: nothing is matched.
+    assert!(engine.update_map_match_archive(&archive[..64]).is_none());
+    assert!(engine.apply_map_match_archive(&[]).is_none());
+    let elsewhere = straight_corridor_archive(48.85, 2.35, 0.0);
+    assert!(engine.update_map_match_archive(&elsewhere).is_none());
+    assert!(engine.apply_map_match_archive(&elsewhere).is_none());
+}

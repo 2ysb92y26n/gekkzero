@@ -227,3 +227,29 @@ fn a_distant_coarse_anchor_raises_a_conflict() {
     assert_eq!(faults(25.21) & fault_reasons::CELL_WIFI_CONFLICT, 0);
     assert_ne!(faults(25.6) & fault_reasons::CELL_WIFI_CONFLICT, 0);
 }
+
+/// The two host conditions that are not sensor events must reach the solution a C caller reads.
+#[test]
+fn thermal_state_and_transit_ambiguity_reach_the_solution() {
+    use gekkzero_core::types::context_flags::{THERMAL_SHEDDING, TRANSIT_AMBIGUITY};
+    let engine = Engine::new();
+    let thermal = |state| unsafe { gekkzero_engine_set_thermal(engine.0, state) };
+    let transit = |active| unsafe { gekkzero_engine_set_transit_ambiguity(engine.0, active) };
+    let flags = |now| engine.flush(now).context_flags & (THERMAL_SHEDDING | TRANSIT_AMBIGUITY);
+
+    assert_eq!(flags(T0), 0);
+    for (state, shedding) in [(1, false), (2, true), (3, true), (0, false)] {
+        assert_eq!(thermal(state), GEKKZERO_OK);
+        let expected = if shedding { THERMAL_SHEDDING } else { 0 };
+        assert_eq!(flags(T0 + 1), expected, "thermal state {state}");
+    }
+    assert_eq!(transit(1), GEKKZERO_OK);
+    assert_eq!(flags(T0 + 2), TRANSIT_AMBIGUITY);
+    assert_eq!(transit(0), GEKKZERO_OK);
+    assert_eq!(flags(T0 + 3), 0);
+
+    // A value outside the enum changes nothing.
+    assert_eq!(thermal(4), GEKKZERO_ERR_INVALID_ARG);
+    assert_eq!(transit(2), GEKKZERO_ERR_INVALID_ARG);
+    assert_eq!(flags(T0 + 4), 0);
+}

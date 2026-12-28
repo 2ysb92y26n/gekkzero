@@ -98,6 +98,26 @@ fn flickering_multipath_does_not_turn_a_velocity_bias_into_a_spoof_alarm() {
     assert_eq!(solutions.last().unwrap().integrity, IntegrityState::Nominal);
 }
 
+/// Regression: the simulated road went down into the tunnel while the phone stayed level, and the
+/// engine took the missing part of gravity for a change of speed.
+#[test]
+fn the_phone_pitches_with_the_road_in_the_tunnel_scenario() {
+    let largest_pitch_rate = |kind| {
+        generate_scenario(kind, 42)
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                SensorEvent::Imu(imu) => Some(imu.gyro_rad_s[1].abs()),
+                _ => None,
+            })
+            .fold(0.0_f64, f64::max)
+    };
+    // Gyro noise and bias alone stay below about 0.01 rad/s; the ramps add a clear rate.
+    let level = largest_pitch_rate(ScenarioKind::MarinaMultipathCanyon);
+    let tunnel = largest_pitch_rate(ScenarioKind::TunnelBlackout60s);
+    assert!(tunnel > 2.0 * level, "tunnel {tunnel}, level road {level}");
+}
+
 /// The attack is over before the engine notices: the genuine signal is what raises the alarm.
 #[test]
 fn an_alarm_after_the_attack_is_not_a_detection() {
