@@ -1,12 +1,31 @@
 <div align="center">
 
-<img src="demo/social-preview.png" alt="GekkZero: open-source positioning engine" width="760">
-
-# GekkZero
+<h1><img src="docs/media/gekkzero.svg" alt="GekkZero" width="200"></h1>
 
 **An open-source positioning engine that does not take GPS at its word.**
 
-Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS integrity checks,<br>in `no_std` Rust with no heap allocation.
+[![Try it live](https://img.shields.io/badge/Try_it_live-267858?style=for-the-badge)](https://zero.gekkgo.com)
+[![Read the docs](https://img.shields.io/badge/Read_the_docs-57606a?style=for-the-badge)](https://docs.rs/gekkzero/)
+[![Contribute](https://img.shields.io/badge/Contribute-57606a?style=for-the-badge)](#make-your-first-contribution)
+
+<a href="https://zero.gekkgo.com">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/drive-still.png">
+    <img src="docs/media/drive.webp" alt="A simulated drive. In a tunnel GPS disappears and GekkZero keeps the position. Later a fake signal claims the car is 5.4 km away and GekkZero rejects it. Opens the live demo." width="100%">
+  </picture>
+</a>
+
+<sub>Simulated drive at three times real speed. GekkZero's part is computed by the engine in this repository.</sub>
+
+</div>
+
+Phones and cars usually believe whatever GPS tells them. GekkZero checks each fix against what the motion sensors felt. When the signal disappears it keeps going on those sensors, when a fix looks false it is refused, and every position comes with how far off it may be.
+
+It is written in `no_std` Rust with no heap allocation: inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS integrity checks. It sits underneath a map, a fleet system or a robot. [Known limits](#status-and-limits) are listed as openly as the results.
+
+<div align="center">
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Mathematics](#mathematics) · [Integrity](#gnss-integrity) · [Benchmarks](#benchmarks) · [Design RFC](docs/RFC-0001.md) · [Contributing](#contributing)
 
 [![CI](https://github.com/GekkGo/gekkzero/actions/workflows/ci.yml/badge.svg)](https://github.com/GekkGo/gekkzero/actions)
 [![Latest release](https://img.shields.io/github/v/release/GekkGo/gekkzero?color=111111)](https://github.com/GekkGo/gekkzero/releases/latest)
@@ -16,8 +35,6 @@ Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS i
 [![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-111111.svg)](#license-and-data-hygiene)
 [![Rust 2024](https://img.shields.io/badge/rust-2024%20%7C%20no__std-111111.svg)](#workspace)
 [![WASM 54.4 KiB gzipped](https://img.shields.io/badge/wasm32-54.4%20KiB%20gzipped-267858.svg)](#quick-start)
-
-[**Live demo**](https://zero.gekkgo.com) · [Quick start](#quick-start) · [Architecture](#architecture) · [Mathematics](#mathematics) · [Integrity](#gnss-integrity) · [Benchmarks](#benchmarks) · [Design RFC](docs/RFC-0001.md) · [Contributing](#contributing)
 
 </div>
 
