@@ -312,7 +312,8 @@ fn inspect(file: &str, out: &mut impl Write) -> Result<(), Error> {
         let hz = match n {
             1 => "0.0".to_string(),
             _ if first == last => "-".to_string(),
-            _ => format!("{:.1}", (n - 1) as f64 / (seconds(last) - seconds(first))),
+            // Subtracted as integers: as f64 seconds, two late and close times can become equal.
+            _ => format!("{:.1}", (n - 1) as f64 / ((last - first) as f64 * 1e-9)),
         };
         writeln!(
             out,
