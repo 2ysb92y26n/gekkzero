@@ -130,21 +130,32 @@ impl NhcSum {
     }
 
     /// The state went through the transition `phi`: `H ← H Φ⁻¹`.
-    fn propagate(&mut self, phi: &[[f64; ERR_DIM]; ERR_DIM]) {
+    fn propagate(&mut self, phi: &SparsePhi) {
         for h in &mut self.h {
-            let without = |h: &mut [f64; ERR_DIM], source: usize, idx: usize| {
-                for c in idx..idx + 3 {
-                    h[c] -= (source..source + 3).map(|r| h[r] * phi[r][c]).sum::<f64>();
+            if phi.heading_known {
+                for c in 0..3 {
+                    h[IDX_BA + c] -= (0..3)
+                        .map(|r| h[IDX_V + r] * phi.dv_dba.0[r][c])
+                        .sum::<f64>();
                 }
-            };
-            without(h, IDX_V, IDX_BA);
-            without(h, IDX_V, IDX_THETA);
-            let theta = [h[IDX_THETA], h[IDX_THETA + 1], h[IDX_THETA + 2]];
-            for c in IDX_THETA..IDX_THETA + 3 {
-                // The attitude block is a rotation.
-                h[c] = (0..3).map(|k| theta[k] * phi[c][IDX_THETA + k]).sum();
+                for c in 0..3 {
+                    h[IDX_THETA + c] -= (0..3)
+                        .map(|r| h[IDX_V + r] * phi.dv_dtheta.0[r][c])
+                        .sum::<f64>();
+                }
+            } else {
+                for c in 0..3 {
+                    h[IDX_BA + c] -= h[IDX_V + 2] * phi.dv_dba.0[2][c];
+                }
             }
-            without(h, IDX_THETA, IDX_BG);
+            let theta = [h[IDX_THETA], h[IDX_THETA + 1], h[IDX_THETA + 2]];
+            for c in 0..3 {
+                // The attitude block is a rotation.
+                h[IDX_THETA + c] = (0..3).map(|k| theta[k] * phi.dth_dth.0[c][k]).sum();
+            }
+            for c in 0..3 {
+                h[IDX_BG + c] -= h[IDX_THETA + c] * (-phi.dt);
+            }
         }
     }
 
@@ -152,6 +163,146 @@ impl NhcSum {
     fn correct(&mut self, dx: &[f64; ERR_DIM]) {
         for (residual, h) in self.residual.iter_mut().zip(&self.h) {
             *residual += h.iter().zip(dx).map(|(h, x)| h * x).sum::<f64>();
+        }
+    }
+}
+
+/// Compact representation of the nonzero blocks of the 24×24 error-state transition `Φ`.
+struct SparsePhi {
+    dt: f64,
+    bp_reach: f64,
+    decay_ba: f64,
+    decay_bg: f64,
+    decay_bp_dot: f64,
+    has_motion: bool,
+    heading_known: bool,
+    turn: Mat3,
+    dv_dtheta: Mat3,
+    dv_dba: Mat3,
+    dv_dbg_h: [[f64; 3]; 2],
+    dth_dth: Mat3,
+}
+
+impl SparsePhi {
+    /// Apply `P ← Φ P Φᵀ` in place over the nonzero entries only, matching the dense loop order.
+    fn apply_cov(&self, cov: &mut [[f64; ERR_DIM]; ERR_DIM]) {
+        // Left multiply: P ← Φ P. Order ensures no row is overwritten before it is read.
+        for r in 0..3 {
+            for j in 0..ERR_DIM {
+                cov[IDX_P + r][j] += self.dt * cov[IDX_V + r][j];
+            }
+        }
+        if self.has_motion {
+            let mut next_v = [[0.0; ERR_DIM]; 3];
+            for r in 0..3 {
+                let tv = self.turn.0[r];
+                if self.heading_known {
+                    let dt_th = self.dv_dtheta.0[r];
+                    let dba = self.dv_dba.0[r];
+                    for (j, out) in next_v[r].iter_mut().enumerate() {
+                        *out = tv[0] * cov[IDX_V][j]
+                            + tv[1] * cov[IDX_V + 1][j]
+                            + tv[2] * cov[IDX_V + 2][j]
+                            + dt_th[0] * cov[IDX_THETA][j]
+                            + dt_th[1] * cov[IDX_THETA + 1][j]
+                            + dt_th[2] * cov[IDX_THETA + 2][j]
+                            + dba[0] * cov[IDX_BA][j]
+                            + dba[1] * cov[IDX_BA + 1][j]
+                            + dba[2] * cov[IDX_BA + 2][j];
+                    }
+                } else if r == 2 {
+                    let dba = self.dv_dba.0[2];
+                    for (j, out) in next_v[2].iter_mut().enumerate() {
+                        *out = tv[0] * cov[IDX_V][j]
+                            + tv[1] * cov[IDX_V + 1][j]
+                            + tv[2] * cov[IDX_V + 2][j]
+                            + dba[0] * cov[IDX_BA][j]
+                            + dba[1] * cov[IDX_BA + 1][j]
+                            + dba[2] * cov[IDX_BA + 2][j];
+                    }
+                } else {
+                    let dbg = self.dv_dbg_h[r];
+                    for (j, out) in next_v[r].iter_mut().enumerate() {
+                        *out = tv[0] * cov[IDX_V][j]
+                            + tv[1] * cov[IDX_V + 1][j]
+                            + tv[2] * cov[IDX_V + 2][j]
+                            + dbg[0] * cov[IDX_BG][j]
+                            + dbg[1] * cov[IDX_BG + 1][j]
+                            + dbg[2] * cov[IDX_BG + 2][j];
+                    }
+                }
+            }
+            cov[IDX_V..IDX_V + 3].copy_from_slice(&next_v);
+
+            let mut next_t = [[0.0; ERR_DIM]; 3];
+            for r in 0..3 {
+                let dth = self.dth_dth.0[r];
+                for (j, out) in next_t[r].iter_mut().enumerate() {
+                    *out = dth[0] * cov[IDX_THETA][j]
+                        + dth[1] * cov[IDX_THETA + 1][j]
+                        + dth[2] * cov[IDX_THETA + 2][j]
+                        - self.dt * cov[IDX_BG + r][j];
+                }
+            }
+            cov[IDX_THETA..IDX_THETA + 3].copy_from_slice(&next_t);
+        }
+        for r in 0..3 {
+            for x in &mut cov[IDX_BA + r] {
+                *x *= self.decay_ba;
+            }
+            for x in &mut cov[IDX_BG + r] {
+                *x *= self.decay_bg;
+            }
+        }
+        for j in 0..ERR_DIM {
+            cov[IDX_BP][j] += self.bp_reach * cov[IDX_BP_DOT][j];
+            cov[IDX_BP_DOT][j] *= self.decay_bp_dot;
+            cov[IDX_CLK_B][j] += self.dt * cov[IDX_CLK_D][j];
+        }
+
+        // Right multiply: P ← P Φᵀ, row by row in place.
+        for row in cov.iter_mut() {
+            for r in 0..3 {
+                row[IDX_P + r] += self.dt * row[IDX_V + r];
+            }
+            if self.has_motion {
+                let v = [row[IDX_V], row[IDX_V + 1], row[IDX_V + 2]];
+                let t = [row[IDX_THETA], row[IDX_THETA + 1], row[IDX_THETA + 2]];
+                let ba = [row[IDX_BA], row[IDX_BA + 1], row[IDX_BA + 2]];
+                let bg = [row[IDX_BG], row[IDX_BG + 1], row[IDX_BG + 2]];
+                for r in 0..3 {
+                    let tv = self.turn.0[r];
+                    let base = tv[0] * v[0] + tv[1] * v[1] + tv[2] * v[2];
+                    row[IDX_V + r] = if self.heading_known {
+                        let dt_th = self.dv_dtheta.0[r];
+                        let dba = self.dv_dba.0[r];
+                        base + dt_th[0] * t[0]
+                            + dt_th[1] * t[1]
+                            + dt_th[2] * t[2]
+                            + dba[0] * ba[0]
+                            + dba[1] * ba[1]
+                            + dba[2] * ba[2]
+                    } else if r == 2 {
+                        let dba = self.dv_dba.0[2];
+                        base + dba[0] * ba[0] + dba[1] * ba[1] + dba[2] * ba[2]
+                    } else {
+                        let dbg = self.dv_dbg_h[r];
+                        base + dbg[0] * bg[0] + dbg[1] * bg[1] + dbg[2] * bg[2]
+                    };
+                }
+                for r in 0..3 {
+                    let dth = self.dth_dth.0[r];
+                    row[IDX_THETA + r] =
+                        dth[0] * t[0] + dth[1] * t[1] + dth[2] * t[2] - self.dt * bg[r];
+                }
+            }
+            for r in 0..3 {
+                row[IDX_BA + r] *= self.decay_ba;
+                row[IDX_BG + r] *= self.decay_bg;
+            }
+            row[IDX_BP] += self.bp_reach * row[IDX_BP_DOT];
+            row[IDX_BP_DOT] *= self.decay_bp_dot;
+            row[IDX_CLK_B] += self.dt * row[IDX_CLK_D];
         }
     }
 }
@@ -336,12 +487,8 @@ impl FejEskf {
         self.b_p_dot *= libm::exp(-dt / self.cfg.tau_bp_dot_s);
         self.b_clk_m += self.b_clk_dot_mps * dt;
 
-        let mut phi = self.scalar_transition(dt);
-        for r in 0..3 {
-            phi[IDX_P + r][IDX_V + r] = dt;
-        }
-        phi[IDX_BP][IDX_BP_DOT] = bp_reach;
-        self.propagate_cov(&phi);
+        let phi = self.scalar_transition(dt, bp_reach);
+        phi.apply_cov(&mut self.cov);
         self.add_scalar_noise(dt, 1.0);
         self.cov[IDX_BP][IDX_BP] +=
             self.cfg.bp_dot_rw_std * self.cfg.bp_dot_rw_std * bp_reach * bp_reach * dt / 3.0;
@@ -741,26 +888,23 @@ impl FejEskf {
         self.fej_q_np = self.fej_q_np.mul(Quat::exp(dtheta_net)).normalize();
 
         // Sparse transition Φ = I + F*dt
-        let mut phi = self.scalar_transition(dt);
+        let mut phi = self.scalar_transition(dt, dt);
+        phi.has_motion = true;
+        phi.heading_known = self.heading_known;
+        phi.turn = turn;
+        phi.dv_dtheta = dv_dtheta;
+        phi.dv_dba = dv_dba;
+        phi.dth_dth = dth_dth;
         // Where the gyro bias turns a velocity that merely follows the car.
-        let across = [fej_v_old.y, -fej_v_old.x, 0.0];
-        for r in 0..3 {
-            phi[IDX_P + r][IDX_V + r] = dt;
-            phi[IDX_THETA + r][IDX_BG + r] = -dt;
-            for c in 0..3 {
-                if self.heading_known {
-                    phi[IDX_V + r][IDX_THETA + c] = dv_dtheta.0[r][c];
-                    phi[IDX_V + r][IDX_BA + c] = dv_dba.0[r][c];
-                } else if r == 2 {
-                    phi[IDX_V + r][IDX_BA + c] = dv_dba.0[r][c];
-                } else {
-                    phi[IDX_V + r][IDX_BG + c] = across[r] * r_np_old.0[2][c] * dt;
+        if !self.heading_known {
+            let across = [fej_v_old.y, -fej_v_old.x];
+            for (r, a) in across.into_iter().enumerate() {
+                for c in 0..3 {
+                    phi.dv_dbg_h[r][c] = a * r_np_old.0[2][c] * dt;
                 }
-                phi[IDX_V + r][IDX_V + c] = turn.0[r][c];
-                phi[IDX_THETA + r][IDX_THETA + c] = dth_dth.0[r][c];
             }
         }
-        self.propagate_cov(&phi);
+        phi.apply_cov(&mut self.cov);
         for sum in &mut self.nhc_sums {
             sum.propagate(&phi);
         }
@@ -798,21 +942,21 @@ impl FejEskf {
     }
 
     /// Transition of the states that do not depend on the motion: biases, barometer and clock.
-    fn scalar_transition(&self, dt: f64) -> [[f64; ERR_DIM]; ERR_DIM] {
-        let mut phi = [[0.0; ERR_DIM]; ERR_DIM];
-        for (i, row) in phi.iter_mut().enumerate() {
-            row[i] = 1.0;
+    fn scalar_transition(&self, dt: f64, bp_reach: f64) -> SparsePhi {
+        SparsePhi {
+            dt,
+            bp_reach,
+            decay_ba: libm::exp(-dt / self.cfg.tau_ba_s),
+            decay_bg: libm::exp(-dt / self.cfg.tau_bg_s),
+            decay_bp_dot: libm::exp(-dt / self.cfg.tau_bp_dot_s),
+            has_motion: false,
+            heading_known: false,
+            turn: Mat3::IDENTITY,
+            dv_dtheta: Mat3::ZERO,
+            dv_dba: Mat3::ZERO,
+            dv_dbg_h: [[0.0; 3]; 2],
+            dth_dth: Mat3::IDENTITY,
         }
-        let decay_ba = libm::exp(-dt / self.cfg.tau_ba_s);
-        let decay_bg = libm::exp(-dt / self.cfg.tau_bg_s);
-        for r in 0..3 {
-            phi[IDX_BA + r][IDX_BA + r] = decay_ba;
-            phi[IDX_BG + r][IDX_BG + r] = decay_bg;
-        }
-        phi[IDX_BP][IDX_BP_DOT] = dt;
-        phi[IDX_BP_DOT][IDX_BP_DOT] = libm::exp(-dt / self.cfg.tau_bp_dot_s);
-        phi[IDX_CLK_B][IDX_CLK_D] = dt;
-        phi
     }
 
     /// Process noise of the biases, mount, barometer, odometer and clock.
@@ -828,33 +972,6 @@ impl FejEskf {
         self.cov[IDX_BP_DOT][IDX_BP_DOT] += c.bp_dot_rw_std * c.bp_dot_rw_std * dt;
         self.cov[IDX_S_ODO][IDX_S_ODO] += c.s_odo_rw_std * c.s_odo_rw_std * dt;
         self.cov[IDX_CLK_D][IDX_CLK_D] += c.clk_drift_rw_std * c.clk_drift_rw_std * dt;
-    }
-
-    /// `P ← Φ P Φᵀ`, skipping the zeros of `Φ`.
-    fn propagate_cov(&mut self, phi: &[[f64; ERR_DIM]; ERR_DIM]) {
-        let mut tmp = [[0.0; ERR_DIM]; ERR_DIM];
-        for i in 0..ERR_DIM {
-            for j in 0..ERR_DIM {
-                let mut sum = 0.0;
-                for k in 0..ERR_DIM {
-                    if phi[i][k] != 0.0 {
-                        sum += phi[i][k] * self.cov[k][j];
-                    }
-                }
-                tmp[i][j] = sum;
-            }
-        }
-        for i in 0..ERR_DIM {
-            for j in 0..ERR_DIM {
-                let mut sum = 0.0;
-                for k in 0..ERR_DIM {
-                    if phi[j][k] != 0.0 {
-                        sum += tmp[i][k] * phi[j][k];
-                    }
-                }
-                self.cov[i][j] = sum;
-            }
-        }
     }
 
     /// Exact finite-difference-verified NHC Jacobian (`2 × ERR_DIM`) and residual.
@@ -2077,5 +2194,170 @@ mod tests {
         .unwrap();
         // P_B - P_A = 2*I -> d2 = 16 / 2 = 8.0 (NOT 16 / 6 = 2.67!)
         assert!((d2 - 8.0).abs() < 1e-9, "d2={d2}");
+    }
+
+    #[test]
+    fn sparse_phi_matches_dense_transition() {
+        fn to_dense(s: &SparsePhi) -> [[f64; ERR_DIM]; ERR_DIM] {
+            let mut phi = [[0.0; ERR_DIM]; ERR_DIM];
+            for (i, row) in phi.iter_mut().enumerate() {
+                row[i] = 1.0;
+            }
+            for r in 0..3 {
+                phi[IDX_P + r][IDX_V + r] = s.dt;
+                phi[IDX_BA + r][IDX_BA + r] = s.decay_ba;
+                phi[IDX_BG + r][IDX_BG + r] = s.decay_bg;
+            }
+            phi[IDX_BP][IDX_BP_DOT] = s.bp_reach;
+            phi[IDX_BP_DOT][IDX_BP_DOT] = s.decay_bp_dot;
+            phi[IDX_CLK_B][IDX_CLK_D] = s.dt;
+            if s.has_motion {
+                for r in 0..3 {
+                    phi[IDX_THETA + r][IDX_BG + r] = -s.dt;
+                    for c in 0..3 {
+                        phi[IDX_V + r][IDX_V + c] = s.turn.0[r][c];
+                        phi[IDX_THETA + r][IDX_THETA + c] = s.dth_dth.0[r][c];
+                        if s.heading_known {
+                            phi[IDX_V + r][IDX_THETA + c] = s.dv_dtheta.0[r][c];
+                            phi[IDX_V + r][IDX_BA + c] = s.dv_dba.0[r][c];
+                        } else if r == 2 {
+                            phi[IDX_V + 2][IDX_BA + c] = s.dv_dba.0[2][c];
+                        } else {
+                            phi[IDX_V + r][IDX_BG + c] = s.dv_dbg_h[r][c];
+                        }
+                    }
+                }
+            }
+            phi
+        }
+
+        fn dense_apply(
+            phi: &[[f64; ERR_DIM]; ERR_DIM],
+            cov: &[[f64; ERR_DIM]; ERR_DIM],
+        ) -> [[f64; ERR_DIM]; ERR_DIM] {
+            let mut tmp = [[0.0; ERR_DIM]; ERR_DIM];
+            for i in 0..ERR_DIM {
+                for j in 0..ERR_DIM {
+                    let mut sum = 0.0;
+                    for k in 0..ERR_DIM {
+                        if phi[i][k] != 0.0 {
+                            sum += phi[i][k] * cov[k][j];
+                        }
+                    }
+                    tmp[i][j] = sum;
+                }
+            }
+            let mut out = [[0.0; ERR_DIM]; ERR_DIM];
+            for i in 0..ERR_DIM {
+                for j in 0..ERR_DIM {
+                    let mut sum = 0.0;
+                    for k in 0..ERR_DIM {
+                        if phi[j][k] != 0.0 {
+                            sum += tmp[i][k] * phi[j][k];
+                        }
+                    }
+                    out[i][j] = sum;
+                }
+            }
+            out
+        }
+
+        let mut base = [[0.0; ERR_DIM]; ERR_DIM];
+        for (i, row) in base.iter_mut().enumerate() {
+            for (j, cell) in row.iter_mut().enumerate() {
+                let lo = i.min(j) as f64;
+                let hi = i.max(j) as f64;
+                *cell = if i == j {
+                    2.0 + 0.1 * i as f64
+                } else {
+                    0.01 * (lo + 1.0) / (hi + 2.0)
+                };
+            }
+        }
+
+        let turn = Quat::from_yaw(0.17).to_mat3();
+        let dth_dth = Quat::exp(Vec3::new(0.03, -0.02, 0.05))
+            .to_mat3()
+            .transpose();
+        let dv_dtheta = Mat3([[0.1, -0.2, 0.3], [0.4, 0.05, -0.15], [-0.25, 0.35, 0.2]]);
+        let dv_dba = Mat3([
+            [-0.01, 0.002, 0.003],
+            [0.004, -0.01, -0.001],
+            [0.001, 0.005, -0.01],
+        ]);
+        let dv_dbg_h = [[0.02, -0.01, 0.005], [-0.03, 0.015, 0.007]];
+
+        for (has_motion, heading_known, bp_reach) in [
+            (false, false, 0.42),
+            (true, true, 0.01),
+            (true, false, 0.01),
+        ] {
+            let s = SparsePhi {
+                dt: 0.01,
+                bp_reach,
+                decay_ba: 0.998,
+                decay_bg: 0.997,
+                decay_bp_dot: 0.995,
+                has_motion,
+                heading_known,
+                turn,
+                dv_dtheta,
+                dv_dba,
+                dv_dbg_h,
+                dth_dth,
+            };
+            let dense = to_dense(&s);
+            let expected = dense_apply(&dense, &base);
+            let mut actual = base;
+            s.apply_cov(&mut actual);
+            for i in 0..ERR_DIM {
+                for j in 0..ERR_DIM {
+                    assert!(
+                        (actual[i][j] - expected[i][j]).abs() < 1e-13,
+                        "motion={has_motion} heading={heading_known} [{i},{j}]: {} vs {}",
+                        actual[i][j],
+                        expected[i][j]
+                    );
+                }
+            }
+            if has_motion && heading_known {
+                let mut h0 = [0.0; ERR_DIM];
+                for (k, slot) in h0.iter_mut().enumerate() {
+                    *slot = 0.05 * (k as f64 + 1.0);
+                }
+                let mut nhc = NhcSum::starting_in(0.0);
+                nhc.h = [h0, h0];
+                nhc.propagate(&s);
+                let mut expected_h = h0;
+                for (source, idx) in [(IDX_V, IDX_BA), (IDX_V, IDX_THETA)] {
+                    for c in idx..idx + 3 {
+                        expected_h[c] -= (source..source + 3)
+                            .map(|r| expected_h[r] * dense[r][c])
+                            .sum::<f64>();
+                    }
+                }
+                let theta = [
+                    expected_h[IDX_THETA],
+                    expected_h[IDX_THETA + 1],
+                    expected_h[IDX_THETA + 2],
+                ];
+                for c in IDX_THETA..IDX_THETA + 3 {
+                    expected_h[c] = (0..3).map(|k| theta[k] * dense[c][IDX_THETA + k]).sum();
+                }
+                for c in IDX_BG..IDX_BG + 3 {
+                    expected_h[c] -= (IDX_THETA..IDX_THETA + 3)
+                        .map(|r| expected_h[r] * dense[r][c])
+                        .sum::<f64>();
+                }
+                for c in 0..ERR_DIM {
+                    assert!(
+                        (nhc.h[0][c] - expected_h[c]).abs() < 1e-13,
+                        "nhc h[{c}]: {} vs {}",
+                        nhc.h[0][c],
+                        expected_h[c]
+                    );
+                }
+            }
+        }
     }
 }
