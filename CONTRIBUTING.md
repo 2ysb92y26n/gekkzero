@@ -102,6 +102,14 @@ If you touch `crates/gekkzero-ffi/`, also run the commands of the CI step "C hea
 
 Every crate carries copies of the license files, because a published crate contains only its own folder. After changing one of them, run `python3 scripts/check_release.py --fix-licenses`. A new crate also needs a README of its own.
 
+## Debugging a release build
+
+The release profile strips symbols to keep the library small. To keep them, without changing any file:
+
+```bash
+CARGO_PROFILE_RELEASE_DEBUG=true CARGO_PROFILE_RELEASE_STRIP=none cargo build --release
+```
+
 ## Recording a Trace
 
 A trace of the sensor events is the most useful thing to attach to a bug report, because anyone can replay it. From Rust, collect the `SensorEvent`s you push into the engine and call `gekkzero_replay::write_events_mcap`. From any other language, log one JSON object per line as in [events.jsonl](crates/gekkzero-replay/tests/data/events.jsonl) and convert the file:

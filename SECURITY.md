@@ -39,14 +39,16 @@ Report contents stay private until disclosure. Nobody is asked to share more tha
 
 ## Verifying release assets
 
-The manual [release preparation workflow](.github/workflows/release-assets.yml) builds the Linux x86-64 static library, C header and WebAssembly module from the selected revision of `main`. A separate job creates signed GitHub build attestations. The workflow does not publish a release.
+The manual [release preparation workflow](.github/workflows/release-assets.yml) builds the Linux x86-64 static library, C header, WebAssembly module and a source archive from the selected revision of `main`. A separate job creates signed GitHub build attestations. The workflow does not publish a release.
 
-For releases that announce attestations, verify the files from the same directory using GitHub CLI. Set `RELEASE_COMMIT` to the full reviewed commit ID for the release before running these commands. Existing v0.2.0 assets predate this workflow.
+An attestation is a signature made through [Sigstore](https://www.sigstore.dev): a certificate is issued for one run of the workflow, its private key exists only during that run, and the signature is recorded in a public log. There is no long-lived key to obtain or to lose; `gh attestation verify` fetches the public trust roots itself and checks which workflow and commit signed.
+
+For releases that announce attestations (v0.3.0 is the first with them, without a source archive), verify the files from the same directory using GitHub CLI. Set `RELEASE_COMMIT` to the full reviewed commit ID for the release before running these commands. Existing v0.2.0 assets predate this workflow.
 
 ```bash
 (
   set -eu
-  for asset in gekkzero.h libgekkzero_ffi.a gekkzero_wasm.wasm SHA256SUMS.txt; do
+  for asset in gekkzero.h libgekkzero_ffi.a gekkzero_wasm.wasm SHA256SUMS.txt $(ls gekkzero-*-source.tar.gz 2>/dev/null); do
     gh attestation verify "$asset" --repo GekkGo/gekkzero \
       --signer-workflow GekkGo/gekkzero/.github/workflows/release-assets.yml \
       --source-digest "${RELEASE_COMMIT:?Set the reviewed release commit}" \
@@ -57,6 +59,29 @@ For releases that announce attestations, verify the files from the same director
 ```
 
 If verification fails, stop and check the release notes and commit. A checksum alone cannot establish who built a file.
+
+The source archives that GitHub generates for every tag ("Source code") are not attested. Take the attested source archive, or check the signed tag.
+
+### Crates
+
+Crates published by the [publish workflow](.github/workflows/publish.yml) are attested too. Download a `.crate` file from `https://static.crates.io/crates/NAME/NAME-VERSION.crate` and run:
+
+```bash
+gh attestation verify NAME-VERSION.crate --repo GekkGo/gekkzero --signer-workflow GekkGo/gekkzero/.github/workflows/publish.yml
+```
+
+Versions up to 0.3.0 were uploaded by hand and have no attestation.
+
+### Signed tags
+
+The tags of v0.3.0 and earlier releases are not signed. From the first release whose notes announce a signed tag, the public keys of the people who may sign are listed in `.github/release-signers`, and the same keys are shown on their GitHub profiles (`https://api.github.com/users/USER/ssh_signing_keys`). Compare the two before you trust a key, then:
+
+```bash
+git config gpg.ssh.allowedSignersFile .github/release-signers
+git verify-tag vVERSION
+```
+
+A good signature names one of the listed signers. The private keys stay on the signers' own machines and are never stored on GitHub, crates.io or the website.
 
 ## Security Scope & Honest Threat Model
 
