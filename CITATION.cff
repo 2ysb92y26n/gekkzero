@@ -1,16 +1,15 @@
 cff-version: "1.2.0"
-message: "If you use GekkZero in your research, please cite the version you used."
+message: "If you use GekkZero in your research, please cite the version you used. The software is available under Apache-2.0 OR MIT."
 type: software
-title: GekkZero
+title: "GekkZero: An Open-Source GNSS Integrity and Inertial Navigation Engine in Rust"
 authors:
   - given-names: Faseeh
     family-names: Padinjarathil
     affiliation: GekkGo
+    orcid: "https://orcid.org/0009-0000-4874-6459"
   - name: GekkGo Contributors
 repository-code: "https://github.com/GekkGo/gekkzero"
 url: "https://zero.gekkgo.com"
 version: "0.3.0"
 date-released: 2026-12-28
-license:
-  - Apache-2.0
-  - MIT
+doi: "10.5281/zenodo.25706160"

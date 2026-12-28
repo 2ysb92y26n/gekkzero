@@ -9,7 +9,10 @@
 Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS integrity checks,<br>in `no_std` Rust with no heap allocation.
 
 [![CI](https://github.com/GekkGo/gekkzero/actions/workflows/ci.yml/badge.svg)](https://github.com/GekkGo/gekkzero/actions)
-[![Release v0.2.0](https://img.shields.io/github/v/release/GekkGo/gekkzero?color=111111)](https://github.com/GekkGo/gekkzero/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/GekkGo/gekkzero?color=111111)](https://github.com/GekkGo/gekkzero/releases/latest)
+[![crates.io](https://img.shields.io/crates/v/gekkzero.svg)](https://crates.io/crates/gekkzero)
+[![docs.rs](https://docs.rs/gekkzero/badge.svg)](https://docs.rs/gekkzero/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25706159.svg)](https://doi.org/10.5281/zenodo.25706159)
 [![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-111111.svg)](#license-and-data-hygiene)
 [![Rust 2024](https://img.shields.io/badge/rust-2024%20%7C%20no__std-111111.svg)](#workspace)
 [![WASM 54.4 KiB gzipped](https://img.shields.io/badge/wasm32-54.4%20KiB%20gzipped-267858.svg)](#quick-start)
@@ -718,7 +721,7 @@ Check [which tests to run](CONTRIBUTING.md#what-to-check) for your change. Befor
 
 We’d love to hear what you’re building. Share your project in [Show and tell](https://github.com/GekkGo/gekkzero/discussions/categories/show-and-tell) and let us know if we can feature it here.
 
-A mention is always welcome. If you use GekkZero in research, you can use [CITATION.cff](CITATION.cff) to cite the version you used. Mentions and citations are optional. The [license terms](#license-and-data-hygiene) still apply.
+A mention is always welcome. For research using v0.3.0, cite the [archived release](https://doi.org/10.5281/zenodo.25706160) using [CITATION.cff](CITATION.cff). The [project DOI](https://doi.org/10.5281/zenodo.25706159) links to the latest archived version. Mentions and citations are optional. The [license terms](#license-and-data-hygiene) still apply.
 
 ## Documentation and license
 
