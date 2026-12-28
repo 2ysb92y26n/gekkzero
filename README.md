@@ -23,6 +23,14 @@ Inertial dead reckoning, a 24-state error-state Kalman filter and layered GNSS i
 
 ---
 
+## Make your first contribution
+
+You can start without navigation experience or a GPS receiver. Test a phone log parser with synthetic data, improve keyboard navigation in the demo, or try a guide and fix the first confusing step.
+
+**[Browse all starter issues](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** · [Rust](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Arust) · [Python](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Apython) · [Web](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Aweb) · [Documentation](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Adocumentation) · [C and C++](https://github.com/GekkGo/gekkzero/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3Ac-abi)
+
+Check the issue for recent comments and linked PRs, then leave a short note about what you plan to try. [Draft PRs](CONTRIBUTING.md#good-first-contributions) are welcome. If you need help choosing, [tell us what you want to learn](https://github.com/GekkGo/gekkzero/discussions/13).
+
 ## Contents
 
 1. [The problem](#the-problem)
