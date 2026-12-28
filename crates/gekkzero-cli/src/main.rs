@@ -113,10 +113,15 @@ impl<'a> Args<'a> {
             if flags.contains(&arg) {
                 parsed.options.push((arg, ""));
             } else if options.contains(&arg) {
-                match args.next() {
-                    Some(value) if !value.starts_with("--") => parsed.options.push((arg, value)),
+                let value = match args.next() {
+                    Some(value) if !value.starts_with("--") => value,
                     _ => return Err(Error::Usage(format!("{arg} needs a value"))),
+                };
+                // A script that passes the option twice cannot tell which value took effect.
+                if parsed.options.iter().any(|(name, _)| *name == arg) {
+                    return Err(Error::Usage(format!("{arg} is given more than once")));
                 }
+                parsed.options.push((arg, value));
             } else if arg.starts_with('-') || parsed.files.len() == max_files {
                 return Err(Error::Usage(format!("unexpected argument '{arg}'")));
             } else {
@@ -307,10 +312,17 @@ fn inspect(file: &str, out: &mut impl Write) -> Result<(), Error> {
             continue;
         };
         let n = times().count();
-        let hz = (n - 1) as f64 / (seconds(last) - seconds(first)).max(1e-9);
+        // One sample has no interval and keeps its 0.0. Samples that share one instant have no
+        // interval either: no rate can be read from them.
+        let hz = match n {
+            1 => "0.0".to_string(),
+            _ if first == last => "-".to_string(),
+            // Subtracted as integers: as f64 seconds, two late and close times can become equal.
+            _ => format!("{:.1}", (n - 1) as f64 / ((last - first) as f64 * 1e-9)),
+        };
         writeln!(
             out,
-            "{kind:<14} {n:>8} {hz:>8.1} {:>9.2} {:>9.2}",
+            "{kind:<14} {n:>8} {hz:>8} {:>9.2} {:>9.2}",
             seconds(first),
             seconds(last)
         )?;
