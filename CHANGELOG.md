@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-from-020) for what breaks.
 
 ### Added
+- UrbanNav tests check that damaged NMEA lines are skipped and valid sentences stay in order ([#48](https://github.com/GekkGo/gekkzero/pull/48) by [@SaltGardenia](https://github.com/SaltGardenia)).
+- UrbanNav CSV tests cover dotted receiver names, missing speed accuracy and alarm counts ([#49](https://github.com/GekkGo/gekkzero/pull/49) by [@SaltGardenia](https://github.com/SaltGardenia)).
+- Straight-tunnel tests combine gyro and accelerometer biases in all four sign combinations ([#50](https://github.com/GekkGo/gekkzero/pull/50) by [@daoyyy7777](https://github.com/daoyyy7777)).
 - The crate `gekkzero`: the engine and the types a host needs in one dependency. It only re-exports them, and is `no_std` without features. The feature `runtime` adds the ring buffers of `gekkzero-runtime`.
 - `GekkZeroEngine::update_map_match_tile`, `update_map_match_archive`, `apply_map_match_tile`, `apply_map_match_archive` and `last_map_match` run the road matcher from the Rust engine. The `apply_*` methods correct the filter only without GNSS and with `EngineConfig::has_map_graph`, which is off by default ([#14](https://github.com/GekkGo/gekkzero/pull/14)).
 - `gekkzero-graph`: `TileHeaderV2::verify_digest` checks BLAKE3 content digests (`digest_algo = 1`) over header metadata and length-framed sections, and `blake3_content_digest` computes them without allocation or `unsafe` ([#15](https://github.com/GekkGo/gekkzero/pull/15) by [@OussamaBouali88](https://github.com/OussamaBouali88)).
@@ -21,6 +24,7 @@ The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-
 - Tests of the UrbanNav clock across midnight UTC ([#47](https://github.com/GekkGo/gekkzero/pull/47) by [@SaltGardenia](https://github.com/SaltGardenia)).
 
 ### Changed
+- The CLI rejects repeated options that take a value before writing output. Flags can still be repeated ([#53](https://github.com/GekkGo/gekkzero/pull/53) by [@SaltGardenia](https://github.com/SaltGardenia)).
 - **Breaking (Rust):** `FejEskf::update_nhc` takes every IMU sample with its duration, and returns `None` unless the averaged constraint was applied ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
 - **Breaking (Rust):** `LayerState::eval_gnss_fix` has the new parameters `is_pulling` and `fading` ([#17](https://github.com/GekkGo/gekkzero/pull/17)).
 - **Breaking (Rust):** `AccusedTrack::follow` returns `track::Followed` instead of `bool`. It also tells that the signal has just left an accused track ([#46](https://github.com/GekkGo/gekkzero/pull/46)).
@@ -33,6 +37,7 @@ The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-
 - All benchmark digests have changed.
 
 ### Fixed
+- `inspect-mcap` shows `-` when multiple samples share one timestamp and preserves nanosecond differences late in a trace ([#51](https://github.com/GekkGo/gekkzero/pull/51) by [@SaltGardenia](https://github.com/SaltGardenia)).
 - During a GNSS outage the optional Rust map matcher counted its own prediction of progress along a road as a new fix, so `hpl_m` got too small. It now constrains cross-track position and deck height, preserving along-road uncertainty on a straight road ([#43](https://github.com/GekkGo/gekkzero/pull/43) by [@daoyyy7777](https://github.com/daoyyy7777)).
 - A poor position in a street canyon also weakened useful Doppler velocities. With raw multipath evidence, velocities that keep agreeing with both inertial predictions now retain their usual weight. The first disagreement restores the fade penalty until integrity returns to `Nominal`, even if the raw multipath flag flickers ([#30](https://github.com/GekkGo/gekkzero/pull/30) by [@daoyyy7777](https://github.com/daoyyy7777)).
 - Map matching keeps a newly recovered road when all 16 hypothesis slots are occupied, replacing the weakest hypothesis instead of silently dropping the road ([#16](https://github.com/GekkGo/gekkzero/pull/16) by [@OussamaBouali88](https://github.com/OussamaBouali88)).
