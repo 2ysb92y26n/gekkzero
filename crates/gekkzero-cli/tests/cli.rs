@@ -55,6 +55,41 @@ fn wrong_usage_exits_with_2_and_says_what_is_wrong() {
     }
 }
 
+/// A script that passes an option twice cannot tell which value took effect.
+#[test]
+fn a_repeated_option_is_refused_before_anything_is_written() {
+    let name = "repeated.mcap";
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_file(&file);
+    for args in [
+        &["record-mcap", "--out", name, "--out", name][..],
+        &["record-mcap", "--seed", "1", "--seed", "2", "--out", name],
+        &[
+            "replay",
+            "repeated.mcap",
+            "--tier",
+            "pvt-only",
+            "--tier",
+            "raw-gnss",
+        ],
+    ] {
+        let (code, out, err) = run(args);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{args:?}");
+        assert!(err.contains("is given more than once"), "{args:?}: {err}");
+        assert!(!file.exists(), "{args:?} wrote a trace");
+    }
+    // A flag carries no value that could disagree, so it may repeat. Parsing stops at the
+    // argument after the two flags, which shows that neither was refused.
+    let (code, out, err) = run(&[
+        "bench",
+        "--verify-determinism",
+        "--verify-determinism",
+        "--bogus",
+    ]);
+    assert_eq!((code, out.as_str()), (Some(2), ""));
+    assert!(err.contains("unexpected argument '--bogus'"), "{err}");
+}
+
 #[test]
 fn unusable_files_exit_with_1() {
     let not_a_trace = Path::new(env!("CARGO_TARGET_TMPDIR")).join("not.mcap");
