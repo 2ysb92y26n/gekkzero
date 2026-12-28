@@ -75,6 +75,7 @@ cargo run --release -p gekkzero-cli -- bench --verify-determinism
 cargo build --release --target thumbv7em-none-eabihf -p gekkzero-core -p gekkzero-graph -p gekkzero-anti-spoof -p gekkzero-fusion -p gekkzero
 cargo test -p gekkzero --all-features
 python3 scripts/check_release.py
+python3 scripts/check_vendored.py
 cargo deny check  # when dependencies change
 ```
 
