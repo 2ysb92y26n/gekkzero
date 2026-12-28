@@ -4,6 +4,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
 
+// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 pub mod detectors;
 pub mod fsm;
 pub mod track;

@@ -13,6 +13,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
 
+// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 pub mod eskf;
 mod geoid;
 pub mod integrity;

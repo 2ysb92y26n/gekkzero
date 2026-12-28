@@ -1,33 +1,52 @@
 //! Canonical FFI-safe types, enums, bitmasks, and sensor event structs.
 
-/// Anti-spoofing / trust FSM state (orthogonal to [`NavMode`] and `context_flags`).
+/// How far GNSS is trusted (independent of [`NavMode`] and `context_flags`).
+///
+/// The states say what the checks found, not what is true: `Nominal` does not prove that the signal is
+/// genuine, and `ConfirmedSpoof` can be a false alarm.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum IntegrityState {
+    /// No fix has been judged yet.
     #[default]
     Uninit = 0,
+    /// No check objects, and GNSS is used.
     Nominal = 1,
+    /// Reflections are likely. GNSS is used with less weight, and the protection levels are wider.
     DegradedMultipath = 2,
+    /// No usable GNSS, because of jamming or a tunnel. The position comes from dead reckoning.
     JammedDenied = 3,
+    /// At least one check speaks for a false signal. GNSS is not used.
     SuspectSpoof = 4,
+    /// Several checks, or one decisive check for longer, speak for a false signal. GNSS is not used.
     ConfirmedSpoof = 5,
+    /// The signal is back and has to stay consistent for a while, or the position rests on a signal
+    /// that nothing has proven yet.
     RecoveryAcquisition = 6,
 }
 
-/// Positioning / fusion operating mode (orthogonal to [`IntegrityState`]).
+/// How the position is being produced (independent of [`IntegrityState`]).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum NavMode {
+    /// There is no position yet.
     #[default]
     Initializing = 0,
+    /// GNSS corrects the motion sensors.
     GnssAided = 1,
+    /// Dead reckoning without GNSS, in a tunnel or anywhere else.
     DeadReckoningTunnel = 2,
+    /// Dead reckoning while GNSS arrives but is not trusted.
     DeadReckoningFree = 3,
+    /// Reserved: the engine does not report it yet.
     MultiHypothesisFork = 4,
+    /// The vehicle stands still.
     StationaryZupt = 5,
 }
 
-/// Platform GNSS observability tier.
+/// What the host can tell about GNSS. It sets how wide the protection levels are.
+///
+/// Name the tier whose data you really push: the engine takes the host's word for it.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CapabilityTier {
@@ -119,40 +138,65 @@ pub mod fault_reasons {
     pub const GRAPH_IMPLAUSIBLE: u64 = 1 << 21;
 }
 
-/// Canonical `#[repr(C)]` FFI-safe output solution emitted by GekkZero (RFC-0001 §7.1).
+/// What the engine knows at one instant (RFC-0001 §7.1).
+///
+/// Until `nav_mode` leaves [`NavMode::Initializing`] there is no position: latitude and longitude are 0
+/// and both protection levels 1000 m. Check `nav_mode` for that, not `integrity`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct PositionSolution {
+    /// The time passed to `step` or `flush`.
     pub mono_ns: u64,
+    /// Unix time, counted from the last trusted fix. 0 if unknown. Not a secure clock.
     pub utc_ns: u64,
+    /// WGS84 latitude.
     pub lat_deg: f64,
+    /// WGS84 longitude.
     pub lon_deg: f64,
+    /// Height above the WGS84 ellipsoid.
     pub alt_ellipsoid_m: f64,
+    /// Height above mean sea level, from an approximate geoid.
     pub alt_msl_m: f64,
     /// 3×3 row-major ENU position covariance (m²). Never clamped during DR!
     pub cov_enu_m2: [f64; 9],
+    /// Velocity east, north, up.
     pub vel_enu_mps: [f32; 3],
-    /// Canonical yaw CCW+ from East (rad).
+    /// Yaw of the vehicle CCW+ from East (rad), or its course while the mounting is unknown.
     pub yaw_enu_rad: f32,
     /// Compass bearing CW+ from True North in `[0, 360)`.
     pub bearing_true_deg: f32,
+    /// 1σ of the yaw, up to π while the heading is unknown.
     pub yaw_std_rad: f32,
+    /// Horizontal protection level: a radius that should hold the true position. It rests on the
+    /// accuracy that the receiver states, and is not a certified integrity bound.
     pub hpl_m: f32,
+    /// The same for the height.
     pub vpl_m: f32,
-    /// `false` on heuristic `PvtOnly` (e.g., iOS without raw GNSS).
+    /// Whether the engine means `hpl_m` as a bound. Only in [`IntegrityState::Nominal`], and never on
+    /// the heuristic `PvtOnly` (e.g., iOS without raw GNSS).
     pub hpl_is_overbound: bool,
+    /// 0 to 1, a rating of the trust state. Not a probability.
     pub integrity_confidence: f32,
+    /// 0 to 1, the evidence for a false signal. Not a probability.
     pub spoof_score: f32,
+    /// Always 0 for now, like the next three: the matched road is in `MatchEstimate`.
     pub matched_tile_id: u32,
     pub matched_edge_id: u32,
     pub edge_progress_m: f32,
     pub deck_layer: i8,
+    /// How far GNSS is trusted.
     pub integrity: IntegrityState,
+    /// How the position is produced.
     pub nav_mode: NavMode,
+    /// The tier from the configuration.
     pub capability_tier: CapabilityTier,
+    /// The position jumped by more than 200 m, or the engine started afresh.
     pub continuity_break: bool,
+    /// Bits of [`context_flags`].
     pub context_flags: u16,
+    /// Bits of [`observability`], from the configuration.
     pub observability_mask: u32,
+    /// Bits of [`fault_reasons`]: the checks that object to GNSS.
     pub active_fault_reasons: u64,
 }
 
@@ -191,6 +235,8 @@ impl Default for PositionSolution {
 }
 
 /// Phone-frame (`P`) IMU sample (specific force incl. gravity + angular velocity).
+///
+/// At rest the axis pointing up reads +9.8 m/s². iOS reports g with the opposite sign.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ImuSample {
@@ -202,18 +248,20 @@ pub struct ImuSample {
 }
 
 /// Raw barometer sample (Android `TYPE_PRESSURE` / iOS `CMAltitudeData.pressure` ONLY).
+///
+/// Station pressure in Pa: Android reports hPa and iOS kPa.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct BaroSample {
     pub mono_ns: u64,
     pub pressure_pa: f64,
-    /// External ambient weather temperature (°C) for virtual-temp lapse rate.
+    /// External ambient weather temperature (°C) for virtual-temp lapse rate, NaN if unknown.
     pub ambient_temp_c: f32,
-    /// Ambient relative humidity `[0, 100]` (%).
+    /// Ambient relative humidity `[0, 100]` (%), NaN if unknown.
     pub relative_humidity_pct: f32,
 }
 
-/// Magnetometer sample in phone frame `P` (µT). Never used for raw in-car heading blindly.
+/// Magnetometer sample in phone frame `P` (µT). The engine accepts it, but does not use it yet.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct MagSample {
@@ -226,22 +274,32 @@ pub struct MagSample {
 #[derive(Clone, Copy, Debug)]
 pub struct SpeedSample {
     pub mono_ns: u64,
+    /// Negative in reverse. Leave the sample out if the sign is unknown.
     pub speed_mps: f64,
+    /// 1σ. 0 and NaN mean "not reported": 2 m/s is assumed.
     pub std_mps: f64,
 }
 
 /// GNSS PVT fix (available on all platforms).
+///
+/// Accuracies are 1σ. 0 and NaN mean "not reported": the engine then assumes 50 m or 2 m/s.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct GnssFix {
+    /// When the position was measured, on the same monotonic clock as every other sample.
     pub mono_ns: u64,
+    /// Unix time of the fix, 0 if unknown.
     pub utc_ns: u64,
     pub lat_deg: f64,
     pub lon_deg: f64,
+    /// Height above the WGS84 ellipsoid, not above mean sea level.
     pub alt_ellipsoid_m: f64,
+    /// A negative value (iOS: invalid coordinate) refuses the fix.
     pub h_acc_m: f32,
     pub v_acc_m: f32,
+    /// Velocity east, north, up. Ignored unless `has_velocity` is set.
     pub vel_enu_mps: [f32; 3],
+    /// A negative value (iOS: invalid speed) ignores the velocity.
     pub speed_acc_mps: f32,
     pub has_velocity: bool,
     pub is_mock_or_simulated: bool,
@@ -254,6 +312,9 @@ pub struct GnssFix {
 ///
 /// Android convention: `t_GNSS = time_nanos - (full_bias_nanos + bias_nanos)`.
 /// Higher RF input power yields **more negative** `agc_level_db` under AOSP sign convention.
+///
+/// `time_nanos` has to advance with `mono_ns`, anything else is reported as a clock jump. Without clock
+/// data set it to `mono_ns` and leave the other clock fields 0.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RawGnssSummary {
@@ -310,7 +371,7 @@ impl Default for RawGnssSummary {
     }
 }
 
-/// Optional coarse Cell/Wi-Fi anchor check (Android only; unavailable on iOS).
+/// Optional coarse Cell/Wi-Fi anchor check (Android only; unavailable on iOS). Never used as a position.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CoarseAnchor {
@@ -321,6 +382,10 @@ pub struct CoarseAnchor {
 }
 
 /// Unified tagged sensor event pushed into the reorder buffer / engine.
+///
+/// All `mono_ns` must come from one monotonic clock that keeps running while the device sleeps
+/// (`CLOCK_BOOTTIME`, `elapsedRealtimeNanos`, `mach_continuous_time` in ns) and say when the sample was
+/// measured, not when it was delivered.
 #[derive(Clone, Copy, Debug)]
 pub enum SensorEvent {
     Imu(ImuSample),

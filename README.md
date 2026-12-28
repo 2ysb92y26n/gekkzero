@@ -73,10 +73,17 @@ Run the benchmark:
 cargo run --release -p gekkzero-cli -- bench --verify-determinism
 ```
 
-Minimal Rust loop (see [crates/gekkzero-ffi/examples/basic.c](crates/gekkzero-ffi/examples/basic.c) for C11/C++11):
+The crates are not on crates.io yet. Until then, depend on the repository and pin a commit you have reviewed:
+
+```toml
+[dependencies]
+gekkzero = { git = "https://github.com/GekkGo/gekkzero", rev = "FULL_COMMIT_ID" }
+```
+
+Minimal Rust loop, of which [crates/gekkzero/examples/drive.rs](crates/gekkzero/examples/drive.rs) is a complete version (see [crates/gekkzero-ffi/examples/basic.c](crates/gekkzero-ffi/examples/basic.c) for C11/C++11):
 
 ```rust
-use gekkzero_fusion::{EngineConfig, GekkZeroEngine};
+use gekkzero::{EngineConfig, GekkZeroEngine};
 
 let mut engine = GekkZeroEngine::new(EngineConfig::default());
 engine.push_event(sensor_event); // false if implausible/NaN (C ABI returns -4)
@@ -115,6 +122,7 @@ flowchart BT
     spoof["gekkzero-anti-spoof<br>layers 0–6 · trust FSM"]
     fusion["gekkzero-fusion<br>GekkZeroEngine"]
     hosts["gekkzero-ffi · gekkzero-wasm<br>gekkzero-runtime"]
+    facade["gekkzero<br>re-exports for Rust hosts"]
     tools["gekkzero-cli"]
     replay["gekkzero-replay"]
     graph_["gekkzero-graph<br>map tiles · matcher"]
@@ -124,6 +132,8 @@ flowchart BT
     fusion --> spoof
     fusion --> graph_
     hosts --> fusion
+    facade --> fusion
+    facade -. "feature runtime" .-> hosts
     replay --> fusion
     tools --> replay
     tools --> fusion
@@ -534,6 +544,7 @@ Independent layers each look at a different physical observable. Layer 6 combine
 
 | Crate | Purpose | Guarantees |
 | --- | --- | --- |
+| [`gekkzero`](crates/gekkzero) | What a Rust host needs in one dependency: re-exports the engine, its configuration, samples and solutions. Feature `runtime` adds the ring buffers | `#![no_std]`, zero alloc, `#![forbid(unsafe_code)]` without features |
 | [`gekkzero-core`](crates/gekkzero-core) | ENU/FLU math, Somigliana gravity, virtual-temp baro, EGM2008 helper, **26-nom / 24-err FEJ-ESKF**, `ShadowPropagator`, $`\chi^2`$/CUSUM/Solution Separation, `ChaCha8Rng` | `#![no_std]`, zero alloc, `#![forbid(unsafe_code)]` |
 | [`gekkzero-graph`](crates/gekkzero-graph) | Pure S2-Hilbert encoder (L13–L15, verified against Google `s2geometry`; points exactly on a cell edge may differ), `.ggtile` v2 (`GGGT`) codec + archive validator, Tier 3 `GraphMatcher` | `#![no_std]`, zero alloc, `#![forbid(unsafe_code)]` |
 | [`gekkzero-anti-spoof`](crates/gekkzero-anti-spoof) | Layers 0–6 integrity detectors, 2D RF classifier, `i128` clock tracker, `AccusedTrack`, outage-aware `TrustFsm` | `#![no_std]`, zero alloc, `#![forbid(unsafe_code)]` |
@@ -554,7 +565,7 @@ Reproduce locally with `cargo run --release -p gekkzero-cli -- bench --verify-de
 | Scenario | ATE 2D (m) | Max (m) | Tunnel Exit (m) | TTD (s) | False Spoofs | Jam / MP | Tick p99 (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
 | `clean_highway` | **0.85** | 2.40 | — | — | **0** | `-/-` | 54.8 |
-| `dubai_marina_multipath` | **3.18** | 6.80 | — | — | **0** | `-/M` | 55.8 |
+| `dubai_marina_multipath` | **1.37** | 2.68 | — | — | **0** | `-/M` | 55.8 |
 | `shindagha_tunnel_60s` *(graph-free)* | 4.50 | 10.26 | 7.3 | — | **0** | `J/-` | 55.3 |
 | `spoof_teleport_5km` | 4.06 | 9.67 | — | **1.0** | **0** | `-/-` | 54.7 |
 | `spoof_frog_boil_2mps` *(3.5 m/s ramp)* | 3.02 | 6.35 | — | **1.0** | **0** | `-/-` | 50.7 |
@@ -601,7 +612,7 @@ On 30 recordings of Pixel phones (Google, 14.9 h), 22 pulls of 2 m/s added by so
 ### Implementation notes
 - **`gekkzero-ffi` unwind policy:** Workspace `[profile.release]` uses `panic = "abort"`. Host callers requiring `catch_unwind` containment must compile `gekkzero-ffi` with `panic = "unwind"`.
 - **`.ggtile` content digest:** `gekkzero-graphc` writes a BLAKE3 digest (`digest_algo = 1`) over the header metadata and length-framed sections. `TileHeaderV2::verify_digest` checks it and still checks legacy FNV1a-256 archives (`digest_algo = 0`). The digest is unkeyed and stored in the archive, so it detects corruption, and detects tampering only when compared with a digest from a trusted source.
-- **Roadmap vs. shipped:** Today's workspace delivers `v0.2` (field robustness, anti-spoofing hardening, C ABI v2, `.ggtile` v2, and Rust `GraphMatcher` integration in `GekkZeroEngine`). Planned next: exposing map matching on C ABI/WASM, OSM/Overture full-city compiler, public real-world dataset loaders (GSDC / UrbanNav / TEXBAT) and RTK `gekkzero-dubai-bench`, UniFFI Swift/Kotlin packages, optional off-RT `full-fgo` banded-Cholesky smoother, and `rclrs` ROS 2 / MAVLink (`#232`/`#331`) adapters.
+- **Roadmap vs. shipped:** The workspace has the engine with C ABI v2, `.ggtile` v2, `GraphMatcher` in the Rust `GekkZeroEngine`, and converters for UrbanNav and GSDC drives. Planned next: exposing map matching on C ABI/WASM, OSM/Overture full-city compiler, a loader for TEXBAT and RTK `gekkzero-dubai-bench`, UniFFI Swift/Kotlin packages, optional off-RT `full-fgo` banded-Cholesky smoother, and `rclrs` ROS 2 / MAVLink (`#232`/`#331`) adapters.
 
 ### Build and verify
 
@@ -681,8 +692,8 @@ erDiagram
 
 ## Status and limits
 
-- Version `0.2`. Interfaces may change before `1.0`.
-- Every number here comes from simulated drives. Real recorded drives with reference positions are the most valuable missing piece.
+- Interfaces may change before `1.0`. The [changelog](CHANGELOG.md) lists what breaks.
+- The benchmark table comes from simulated drives. The [recorded drives](#on-recorded-drives) are few, none of them is from the Gulf, and their results name the engine commit they were made with. More recorded drives with reference positions are the most valuable missing piece.
 - The road matcher is wired into the Rust engine (`update_map_match_*` / `apply_map_match_*`); C ABI/WASM bindings and a full-city OSM compiler are not built yet.
 - On a single-antenna phone, detection of a well-matched false signal cannot be guaranteed.
 - Not certified for safety-of-life use.

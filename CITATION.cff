@@ -9,8 +9,8 @@ authors:
   - name: GekkGo Contributors
 repository-code: "https://github.com/GekkGo/gekkzero"
 url: "https://zero.gekkgo.com"
-version: "0.2.0"
-date-released: 2026-12-26
+version: "0.3.0"
+# Add `date-released: YYYY-MM-DD` in the last commit before the release, see docs/RELEASING.md.
 license:
   - Apache-2.0
   - MIT

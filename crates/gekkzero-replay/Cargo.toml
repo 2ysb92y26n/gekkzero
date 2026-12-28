@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-replay"
-description = "MCAP (0.26.x) replay, physics-accurate synthetic Dubai benchmark scenarios, fault injector, and scorecard metrics."
+description = "Record and replay GekkZero sensor traces (MCAP, JSON Lines), and score the engine on simulated drives."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories = ["science::robotics"]
+keywords = ["gnss", "sensor-fusion", "mcap", "replay", "benchmark"]
+categories = ["science::robotics", "simulation"]
 
 [dependencies]
 libm.workspace = true

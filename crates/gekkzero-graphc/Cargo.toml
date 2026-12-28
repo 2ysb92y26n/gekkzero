@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-graphc"
-description = "Offline std compiler building validated .ggtile v2 (GGGT) 3D road-graph archives with QA checks."
+description = "Compiler and checker for .ggtile road tiles used by the GekkZero road matcher."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
+keywords = ["map-matching", "road-network", "tiles", "gnss"]
 categories = ["command-line-utilities", "science::robotics"]
 
 [[bin]]

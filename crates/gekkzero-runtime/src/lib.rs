@@ -11,6 +11,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
 
+// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 

@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-runtime"
-description = "Host std runtime helpers for GekkZero: wait-free rtrb SPSC sensor ingestion rings."
+description = "Lock-free ring buffers that feed sensor callbacks from other threads into the GekkZero positioning engine."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories = ["science::robotics"]
+keywords = ["gnss", "sensor-fusion", "real-time", "ring-buffer"]
+categories = ["concurrency", "science::robotics"]
 
 [dependencies]
 rtrb.workspace = true

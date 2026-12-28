@@ -1,6 +1,6 @@
 [package]
 name = "gekkzero-anti-spoof"
-description = "GekkZero #![no_std] multi-layer GNSS anti-spoofing detectors and outage-aware Trust FSM."
+description = "GNSS jamming, spoofing and multipath detectors and the trust state machine of the GekkZero positioning engine. no_std, no heap."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories.workspace = true
+keywords = ["gnss", "anti-spoofing", "integrity", "jamming", "no-std"]
+categories = ["embedded", "no-std::no-alloc", "science::robotics", "wasm"]
 
 [dependencies]
 libm.workspace = true

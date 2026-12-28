@@ -1,0 +1,31 @@
+[package]
+name = "gekkzero"
+description = "Positioning engine that fuses IMU, GNSS, barometer and vehicle speed, bridges GNSS outages by dead reckoning and reports how far GNSS can be trusted. no_std, no heap."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["gnss", "sensor-fusion", "dead-reckoning", "anti-spoofing", "no-std"]
+categories = ["embedded", "no-std::no-alloc", "science::robotics", "wasm"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+# Ring buffers for hosts whose sensor callbacks run on other threads. Needs std.
+runtime = ["dep:gekkzero-runtime"]
+
+[dependencies]
+gekkzero-core.workspace = true
+gekkzero-anti-spoof.workspace = true
+gekkzero-graph.workspace = true
+gekkzero-fusion.workspace = true
+gekkzero-runtime = { workspace = true, optional = true }
+
+[[example]]
+name = "threads"
+required-features = ["runtime"]
