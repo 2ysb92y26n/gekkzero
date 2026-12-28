@@ -137,7 +137,7 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Include automated tests for major new features. For fixes, include a regression test and explain what failed before the change.
 - Pin actions to full upstream commit IDs. Verify the referenced release and retain the version in a comment. Review dependency changes and their advisories before merging.
 - Review CodeQL and dependency results for the release commit. Triage advisory findings even when CI allows the advisory job to fail. Use [private reporting](SECURITY.md) for sensitive findings.
-- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify all four files](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
+- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify every file](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
 
 ## Community Standards
 
