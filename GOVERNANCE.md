@@ -52,4 +52,4 @@ A maintainer who steps down, or who has been inactive for six months and does no
 
 ## Continuity
 
-A change of lead maintainer is announced in a pull request that updates this file, `.github/CODEOWNERS` and the security contact. The outgoing maintainer, or whoever holds recovery access, hands over the accounts listed in the [release guide](docs/RELEASING.md). The license lets anyone fork the project at any time.
+A change of lead maintainer is announced in a pull request that updates this file, `.github/CODEOWNERS` and the security contact. The outgoing maintainer, or whoever holds recovery access, hands over the accounts listed under [accounts and access](docs/RELEASING.md#accounts-and-access) in the release guide. The license lets anyone fork the project at any time.
