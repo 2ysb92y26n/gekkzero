@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-28
 
 The first version prepared for crates.io. See [Upgrading from 0.2.0](#upgrading-from-020) for what breaks.
 
