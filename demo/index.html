@@ -300,12 +300,12 @@
 <section class="sheet ink" id="checks">
   <div class="wrap">
     <div class="head">
-      <h2>Which check caught what.</h2>
+      <h2 id="matrix-heading">Which check caught what.</h2>
       <p class="lead">This table is filled in by your browser. It runs each drive through the engine and records which layer raised a flag, and after how many seconds. The simulated attacker fakes the radio readings as well as the position, as a real transmitter would disturb them.</p>
     </div>
     <p class="table-status" id="matrixStatus" role="status">The table fills in as you reach it.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Detection layers by attack">
-      <table class="matrix" id="matrix">
+      <table class="matrix" id="matrix" aria-labelledby="matrix-heading">
         <thead>
           <tr>
             <th scope="col">Layer</th>
@@ -417,12 +417,12 @@
 <section class="sheet paper" id="benchmarks">
   <div class="wrap">
     <div class="head">
-      <h2>Nine drives you can rerun.</h2>
+      <h2 id="bench-heading">Nine drives you can rerun.</h2>
       <p class="lead">Every number here comes from one command in the repository, with a fixed seed. Replays are identical bit for bit. These are simulated Dubai drives, not recordings from a real car.</p>
     </div>
 
     <div class="scroll" tabindex="0" role="region" aria-label="Benchmark results">
-      <table class="bench" id="bench">
+      <table class="bench" id="bench" aria-labelledby="bench-heading">
         <thead>
           <tr><th scope="col">Drive</th><th scope="col" class="bar-col">Horizontal error: typical (solid) and worst (line)</th><th scope="col" class="n">RMS</th><th scope="col" class="n">Worst</th><th scope="col" class="n">Spoof found in</th><th scope="col" class="n">False spoof verdicts</th></tr>
         </thead>
