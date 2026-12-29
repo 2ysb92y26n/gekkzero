@@ -1,0 +1,2 @@
+# Public keys that may sign release tags, in the format of OpenSSH "allowed signers"
+# (docs/RELEASING.md, "Signing keys"). Public keys only. No key has been registered yet.
