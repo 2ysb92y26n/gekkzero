@@ -1,0 +1,47 @@
+{
+  "components": [
+    {
+      "name": "three",
+      "version": "0.149.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/three/-/three-0.149.0.tgz",
+      "files": {
+        "demo/vendor/three.min.js": "8a5f7249903b54d30f79f708699d2fed2d6a1d0741a4cd41377d1f01bb5a2271",
+        "demo/vendor/three.LICENSE.txt": "852e0e8699169bf9f6fdc6bda3e682d078dcbc738b5d33e74df594721bff271d"
+      },
+      "ecosystem": "npm",
+      "upstream_paths": {
+        "demo/vendor/three.min.js": "package/build/three.min.js",
+        "demo/vendor/three.LICENSE.txt": "package/LICENSE"
+      }
+    },
+    {
+      "name": "Bricolage Grotesque",
+      "version": "1.001",
+      "license": "OFL-1.1",
+      "source": "https://github.com/ateliertriay/bricolage",
+      "files": {
+        "demo/fonts/bricolage.woff2": "9fee080fcc2d2e0ea8c7ce2a58abaa8ba1f40c6e603643327cd5eb6f07db06a8"
+      }
+    },
+    {
+      "name": "DM Mono",
+      "version": "1.000",
+      "license": "OFL-1.1",
+      "source": "https://github.com/googlefonts/dm-mono",
+      "files": {
+        "demo/fonts/dmmono-400.woff2": "fd7521f3531a5ccfc655b25c4f22e9871df3ec141ad79bb27fde20d0df347b6d",
+        "demo/fonts/dmmono-500.woff2": "0e263db52797086e763679c54f84ded8cc1249879bc27dca2bd5dd446f6d9f36"
+      }
+    },
+    {
+      "name": "Outfit",
+      "version": "1.100",
+      "license": "OFL-1.1",
+      "source": "https://github.com/Outfitio/Outfit-Fonts",
+      "files": {
+        "demo/fonts/outfit.woff2": "0ff457339b63eadd581ba01c25730aebde32f06e992f8a5b6cb663f3498a052e"
+      }
+    }
+  ]
+}

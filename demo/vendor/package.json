@@ -1,0 +1,8 @@
+{
+  "name": "gekkzero-demo-vendored",
+  "description": "Lists the copied JavaScript of the demo so that GitHub can report advisories for it. Nothing is installed from this file.",
+  "private": true,
+  "dependencies": {
+    "three": "0.149.0"
+  }
+}
