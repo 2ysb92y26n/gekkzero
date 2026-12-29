@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = { version = "2", features = ["full", "visit", "parsing"] }
+syn = { version = "3", features = ["full", "visit", "parsing"] }
 
 # Not a member of the engine's workspace: nothing here is built or shipped with it.
 [workspace]
