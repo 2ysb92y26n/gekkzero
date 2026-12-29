@@ -212,6 +212,24 @@ test("the code tabs follow the arrow keys and Escape closes the menu", async () 
   assert.equal(page.attacks[0].focused, true);
 });
 
+// Regression: Escape closed the mobile menu but left focus on a link that was now hidden.
+test("Escape from a navigation link returns focus to the Menu button", async () => {
+  const page = await openPage({ reducedMotion: true });
+  const link = page.document.createElement("a");
+  page.$("navLinks").append(link);
+  await page.$("menu").fire("click");
+  await page.document.fire("keydown", { key: "Escape", target: link });
+  assert.equal(page.$("menu").getAttribute("aria-expanded"), "false");
+  assert.equal(page.$("menu").focused === true, true);
+  // With the menu closed, Escape leaves focus on the control that has it.
+  const other = page.$("fool");
+  page.$("menu").focused = false;
+  other.focused = true;
+  await page.document.fire("keydown", { key: "Escape", target: other });
+  assert.notEqual(page.$("menu").focused, true);
+  assert.equal(other.focused, true);
+});
+
 test("code is copied, or selected where the clipboard is refused", async () => {
   const page = await openPage({ reducedMotion: true });
   await page.copy.fire("click");
