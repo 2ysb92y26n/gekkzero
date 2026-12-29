@@ -442,7 +442,13 @@
   const setMenu = (open) => { $("navLinks").classList.toggle("open", open); $("menu").setAttribute("aria-expanded", String(open)); };
   $("menu").addEventListener("click", () => setMenu($("menu").getAttribute("aria-expanded") !== "true"));
   $("navLinks").addEventListener("click", (e) => { if (e.target.tagName === "A") setMenu(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const wasOpen = $("menu").getAttribute("aria-expanded") === "true";
+    setMenu(false);
+    // The open menu's links are hidden now, so move focus to the button that opened it.
+    if (wasOpen && $("navLinks").contains(e.target)) $("menu").focus();
+  });
 
   $("fool").addEventListener("click", () => {
     $("stage").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });

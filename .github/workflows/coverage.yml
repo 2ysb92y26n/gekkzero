@@ -1,0 +1,45 @@
+# Statement coverage of the Rust, Python and demo JavaScript sources (docs/TESTING.md).
+# Informative: it is not a required check.
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - run: cargo install cargo-nextest --version 0.9.154 --locked
+      - run: python3 -m pip install -r bench/requirements.txt -r tools/coverage/requirements.txt
+      - run: tools/coverage/run.sh
+      - name: Summary
+        if: always()
+        run: |
+          cd target/coverage
+          {
+            echo '### Rust statements'; cat rust-statements.md || true
+            echo '### Python'; echo '```'; cat python.txt || true; echo '```'
+            echo '### Demo JavaScript statements'; echo '```'; cat javascript.txt || true; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

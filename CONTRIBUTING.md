@@ -103,6 +103,14 @@ If you touch `crates/gekkzero-ffi/`, also run the commands of the CI step "C hea
 
 Every crate carries copies of the license files, because a published crate contains only its own folder. After changing one of them, run `python3 scripts/check_release.py --fix-licenses`. A new crate also needs a README of its own.
 
+## Debugging a release build
+
+The release profile strips symbols to keep the library small. To keep them, without changing any file:
+
+```bash
+CARGO_PROFILE_RELEASE_DEBUG=true CARGO_PROFILE_RELEASE_STRIP=none cargo build --release
+```
+
 ## Recording a Trace
 
 A trace of the sensor events is the most useful thing to attach to a bug report, because anyone can replay it. From Rust, collect the `SensorEvent`s you push into the engine and call `gekkzero_replay::write_events_mcap`. From any other language, log one JSON object per line as in [events.jsonl](crates/gekkzero-replay/tests/data/events.jsonl) and convert the file:
@@ -119,6 +127,15 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Write `null` for a number you do not have, such as the vertical accuracy of a fix without one.
 - A trace contains exact positions and times. Start and stop recording away from home and work.
 
+## Tests of the demo and the tools
+
+```bash
+./demo/build.sh && node --test tests/web/*.test.js
+python3 -m unittest discover -s bench/urbannav   # also bench/gsdc, scripts and tools/coverage
+```
+
+[docs/TESTING.md](docs/TESTING.md) says what each suite covers and how statement coverage is measured.
+
 ## Submitting Changes
 
 1. Fork the repository and create a topic branch (`git checkout -b feat/your-topic`).
@@ -130,7 +147,7 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Include automated tests for major new features. For fixes, include a regression test and explain what failed before the change.
 - Pin actions to full upstream commit IDs. Verify the referenced release and retain the version in a comment. Review dependency changes and their advisories before merging.
 - Review CodeQL and dependency results for the release commit. Triage advisory findings even when CI allows the advisory job to fail. Use [private reporting](SECURITY.md) for sensitive findings.
-- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify all four files](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
+- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify every file](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
 
 ## Community Standards
 
