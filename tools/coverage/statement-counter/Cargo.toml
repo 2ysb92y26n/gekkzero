@@ -1,0 +1,13 @@
+[package]
+name = "statement-counter"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit", "parsing"] }
+
+# Not a member of the engine's workspace: nothing here is built or shipped with it.
+[workspace]

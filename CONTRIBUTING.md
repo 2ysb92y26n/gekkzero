@@ -119,6 +119,15 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Write `null` for a number you do not have, such as the vertical accuracy of a fix without one.
 - A trace contains exact positions and times. Start and stop recording away from home and work.
 
+## Tests of the demo and the tools
+
+```bash
+./demo/build.sh && node --test tests/web/*.test.js
+python3 -m unittest discover -s bench/urbannav   # also bench/gsdc, scripts and tools/coverage
+```
+
+[docs/TESTING.md](docs/TESTING.md) says what each suite covers and how statement coverage is measured.
+
 ## Submitting Changes
 
 1. Fork the repository and create a topic branch (`git checkout -b feat/your-topic`).

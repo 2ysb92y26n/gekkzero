@@ -313,8 +313,13 @@ pub extern "C" fn gekkzero_last_vy() -> f32 {
 mod tests {
     use super::*;
 
+    /// The exports share one global engine, so the tests take turns.
+    static ENGINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    extern crate std;
+
     #[test]
     fn unknown_tier_is_the_conservative_one_and_monotonic_time_is_not_utc() {
+        let _turn = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
         gekkzero_init(9);
         gekkzero_push_gnss(
             1_000_000_000,
@@ -334,5 +339,81 @@ mod tests {
         assert_eq!(sol.integrity, IntegrityState::Nominal);
         assert!(!sol.hpl_is_overbound);
         assert_eq!(sol.utc_ns, 0);
+    }
+
+    /// The exports the web page calls, over a short drive: every getter reports the solution that
+    /// `gekkzero_step` returned, and a new engine forgets the old one.
+    #[test]
+    fn every_getter_reports_the_solution_of_the_last_step() {
+        let _turn = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        gekkzero_init(2);
+        let second = 1_000_000_000_u64;
+        let mut now = 0;
+        for s in 1..=5 {
+            for k in 0..100 {
+                now = s * second + k * 10_000_000;
+                gekkzero_push_imu(now, 0.0, 0.0, 9.7897, 0.0, 0.0, 0.0, 30.0);
+                if k % 10 == 0 {
+                    gekkzero_push_baro(now, 101_050.0, 30.0, 50.0);
+                }
+                if k == 0 {
+                    gekkzero_push_raw_gnss(now, 34.0, 1, 0.0, 4.5, 0.15, 4.5, 6, 1.2, 11);
+                    gekkzero_push_gnss(
+                        now,
+                        25.2,
+                        55.27,
+                        -17.2,
+                        3.0,
+                        12.0,
+                        5.0,
+                        0.0,
+                        1,
+                        0,
+                        f32::NAN,
+                    );
+                }
+                gekkzero_step(now);
+            }
+        }
+        // A fix from a mock provider is what raises fault bits.
+        gekkzero_push_gnss(
+            now + second,
+            25.2,
+            55.27,
+            -17.2,
+            3.0,
+            12.0,
+            5.0,
+            0.0,
+            1,
+            1,
+            f32::NAN,
+        );
+        let sol = unsafe { *gekkzero_step(now + 2 * second) };
+        assert_eq!(sol.capability_tier, CapabilityTier::MultiAntOrOsnma);
+        assert_eq!(gekkzero_last_lat(), sol.lat_deg);
+        assert_eq!(gekkzero_last_lon(), sol.lon_deg);
+        assert_eq!(gekkzero_last_alt_msl(), sol.alt_msl_m);
+        assert_eq!(gekkzero_last_hpl(), sol.hpl_m);
+        assert_eq!(
+            gekkzero_last_hpl_overbound(),
+            u8::from(sol.hpl_is_overbound)
+        );
+        assert_eq!(gekkzero_last_integrity(), sol.integrity as u8);
+        assert_eq!(gekkzero_last_nav_mode(), sol.nav_mode as u8);
+        assert_eq!(gekkzero_last_spoof_score(), sol.spoof_score);
+        assert_eq!(gekkzero_last_confidence(), sol.integrity_confidence);
+        assert_eq!(gekkzero_last_bearing_deg(), sol.bearing_true_deg);
+        assert_eq!(gekkzero_last_vx(), sol.vel_enu_mps[0]);
+        assert_eq!(gekkzero_last_vy(), sol.vel_enu_mps[1]);
+        let faults =
+            (u64::from(gekkzero_last_fault_hi()) << 32) | u64::from(gekkzero_last_fault_lo());
+        assert_eq!(faults, sol.active_fault_reasons);
+        assert_ne!(faults, 0);
+        assert!((sol.lat_deg - 25.2).abs() < 0.01 && sol.hpl_m > 0.0);
+
+        gekkzero_init(0);
+        assert_eq!(gekkzero_last_lat(), 0.0);
+        assert_eq!(gekkzero_last_fault_lo(), 0);
     }
 }
