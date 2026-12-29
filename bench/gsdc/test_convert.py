@@ -32,6 +32,21 @@ class Conversion(unittest.TestCase):
         self.assertIsNone(fix["h_acc_m"])
         self.assertEqual((fix["lat_deg"], fix["lon_deg"], fix["alt_ellipsoid_m"]), (0, 0, 0))
 
+    def test_raw_summary_counts_satellites_across_bands_and_constellations(self):
+        row = next(convert.rows(FIXTURE / "device_gnss.csv"))
+        gps_l1 = dict(row, ConstellationType="1", Svid="4", CarrierFrequencyHz="1575420000")
+        gps_l5 = dict(gps_l1, CarrierFrequencyHz="1176450000")
+        galileo_e1 = dict(gps_l1, ConstellationType="6")
+        other_gps = dict(gps_l1, Svid="5")
+
+        for rows, expected in (
+            ([gps_l1, gps_l5], 1),
+            ([gps_l1, gps_l5, galileo_e1], 2),
+            ([gps_l1, other_gps], 2),
+        ):
+            self.assertEqual(convert.raw_summary(rows)["sv_count"], expected)
+            self.assertEqual(convert.raw_summary(rows[::-1])["sv_count"], expected)
+
     def test_split_tables_are_explicit(self):
         with tempfile.TemporaryDirectory() as work:
             drive = Path(work) / "phone"
