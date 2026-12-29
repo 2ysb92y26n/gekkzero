@@ -34,7 +34,6 @@ It is written in `no_std` Rust with no heap allocation: inertial dead reckoning,
 [![crates.io](https://img.shields.io/crates/v/gekkzero.svg)](https://crates.io/crates/gekkzero)
 [![docs.rs](https://docs.rs/gekkzero/badge.svg)](https://docs.rs/gekkzero/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25706159.svg)](https://doi.org/10.5281/zenodo.25706159)
-<!-- OpenSSF Best Practices badge goes here once the project has earned it. -->
 [![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-111111.svg)](#license-and-data-hygiene)
 [![Rust 2024](https://img.shields.io/badge/rust-2024%20%7C%20no__std-111111.svg)](#workspace)
 [![WASM 54.4 KiB gzipped](https://img.shields.io/badge/wasm32-54.4%20KiB%20gzipped-267858.svg)](#quick-start)
