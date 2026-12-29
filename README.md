@@ -8,6 +8,8 @@
 [![Read the docs](https://img.shields.io/badge/Read_the_docs-57606a?style=for-the-badge)](https://docs.rs/gekkzero/)
 [![Contribute](https://img.shields.io/badge/Contribute-57606a?style=for-the-badge)](#make-your-first-contribution)
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18914/badge)](https://www.bestpractices.dev/projects/18914)
+
 <a href="https://zero.gekkgo.com">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/drive-still.png">
