@@ -36,6 +36,7 @@ class Element {
     for (const run of this.listeners[type] || []) await run({ target: this, preventDefault() {}, ...event });
   }
   append(...nodes) { this.children.push(...nodes); }
+  contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
   replaceChildren(...nodes) { this.children = nodes; this.textContent = ""; }
   querySelector(selector) { return (this.queries[selector] || [])[0] || null; }
   querySelectorAll(selector) { return this.queries[selector] || []; }
