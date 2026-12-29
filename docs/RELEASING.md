@@ -15,6 +15,18 @@ Four version numbers are independent of each other. A release changes only the f
 | Road tiles | `GGTILE_VERSION` in `gekkzero-graph` |
 | Traces | the topic `gekkzero.v1.raw` in `gekkzero-replay` |
 
+## Accounts and access
+
+What a release and the project's public addresses depend on. No password, token or recovery code belongs in this
+repository.
+
+| Account | What it controls |
+| --- | --- |
+| The `GekkGo` organization on GitHub | The repository, issues, pull requests, releases and the workflows |
+| The owners of the `gekkzero*` crates on crates.io | New versions, yanking and Trusted Publishing |
+| The DNS and hosting of `zero.gekkgo.com` (Cloudflare) | The website; [a mirror](../.github/workflows/pages.yml) can be deployed to GitHub Pages |
+| The Zenodo account that archives releases | The DOI records |
+
 ## 1. Prepare
 
 1. Set the version in `Cargo.toml`: once in `workspace.package`, and in every `gekkzero-*` line of
