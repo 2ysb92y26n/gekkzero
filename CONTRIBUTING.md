@@ -49,6 +49,19 @@ Before sending a pull request, please keep these invariants intact:
    - All engine, spec, tooling, and binding code is dual-licensed **`Apache-2.0 OR MIT`** (no GPL/AGPL dependencies; checked by `deny.toml`).
    - OpenStreetMap/Overture road-graph packs (`.ggtile`, ODbL v1.0) must remain physically separate from proprietary sidecars (`.ggmag`, `.ggbump`, `.ggspoof`), joined only in RAM via S2 cell + quantized geometry hash.
 
+## Coding standards
+
+Contributions are expected to follow these. CI fails on the ones marked as checked.
+
+| Language | Style | Checked by CI |
+| --- | --- | --- |
+| Rust (nearly all of the code) | The [Rust Style Guide](https://doc.rust-lang.org/style-guide/) with default `rustfmt` settings, and the default [Clippy](https://doc.rust-lang.org/clippy/) lints as errors. An `#[allow]` stays next to the item it excuses | `cargo fmt --check`, `cargo clippy -D warnings` |
+| C and the C header | C11 that also compiles as C++11, without warnings under `-Wall -Wextra -Wpedantic`. Public names start with `gekkzero_`, `Gekkzero` or `GEKKZERO_`, as in the existing header | The header and sample are compiled with `-Werror` |
+| Python (tools in `bench/` and `scripts/`) | [PEP 8](https://peps.python.org/pep-0008/), following the style of the file you edit. Prefer the standard library | Their tests |
+| JavaScript (`demo/`) | The style of the existing files: two-space indents, semicolons, no framework, no build step, nothing loaded from another host | Not checked automatically |
+| Shell | `bash` with `set -euo pipefail` and quoted expansions | Not checked automatically |
+| Documentation | Plain English, short sentences, commands that can be copied and run. Label simulated and recorded results | Not checked automatically |
+
 ## Setup for full checks
 
 ```bash
