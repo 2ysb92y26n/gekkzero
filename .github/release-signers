@@ -1,2 +1,3 @@
 # Public keys that may sign release tags, in the format of OpenSSH "allowed signers"
-# (docs/RELEASING.md, "Signing keys"). Public keys only. No key has been registered yet.
+# (docs/RELEASING.md, "Signing keys"). Public keys only.
+83127148+faseehfawaz@users.noreply.github.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHLRmrj1AVFPGP9hBCxkVhW+/dC0W5/AC/uLlYWyMWm2
