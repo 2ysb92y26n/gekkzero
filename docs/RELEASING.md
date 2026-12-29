@@ -15,6 +15,31 @@ Four version numbers are independent of each other. A release changes only the f
 | Road tiles | `GGTILE_VERSION` in `gekkzero-graph` |
 | Traces | the topic `gekkzero.v1.raw` in `gekkzero-replay` |
 
+## Accounts and access
+
+What a release and the project's public addresses depend on. No password, token or recovery code belongs in this
+repository.
+
+| Account | What it controls |
+| --- | --- |
+| The `GekkGo` organization on GitHub | The repository, issues, pull requests, releases and the workflows |
+| The owners of the `gekkzero*` crates on crates.io | New versions, yanking and Trusted Publishing |
+| The DNS and hosting of `zero.gekkgo.com` (Cloudflare) | The website; [a mirror](../.github/workflows/pages.yml) can be deployed to GitHub Pages |
+| The Zenodo account that archives releases | The DOI records |
+
+### If the lead maintainer cannot act
+
+The aim is that a release is possible within a week. With the trusted publishers set up, a second administrator of the
+GitHub organization who may approve the `crates-io` environment can publish new versions of the existing crates, without
+owning them on crates.io or holding any password of another person. They would:
+
+1. Merge through a pull request as usual. An organization administrator can change who may approve or bypass, and records
+   that in the pull request.
+2. Run **Prepare release assets** and **Publish crates**, then create the tag, signed with their own key, and the release.
+
+Not covered by this: yanking, adding a new crate, changing the trusted publishers, the website's DNS and the Zenodo
+account. These need the access holder of the [table above](#accounts-and-access) or their recovery arrangement.
+
 ## 1. Prepare
 
 1. Set the version in `Cargo.toml`: once in `workspace.package`, and in every `gekkzero-*` line of
@@ -124,19 +149,21 @@ Nothing is lost, and the crates that are up stay up. Do not change the commit.
 
 ### Later versions
 
-Set up Trusted Publishing for each crate under Settings on crates.io. You must own the crate yourself, not through a team,
-and have a confirmed email address. Enter the owner `GekkGo`, repository `gekkzero`, workflow `publish.yml` and
-environment `crates-io`. Then add that workflow. It should
+The [publish workflow](../.github/workflows/publish.yml) uploads with Trusted Publishing: GitHub proves to crates.io
+which workflow is running, and nobody needs a token. Set it up once:
 
-- start only by `workflow_dispatch` on `main`, and only make a dry run unless told otherwise,
-- take the commit ID as an input and stop if it is not the one it runs on,
-- repeat the checks of step 1 in a job without `id-token: write`,
-- publish in a second job with the environment `crates-io`, which needs the approval of a maintainer, and only there have
-  `id-token: write`, for `rust-lang/crates-io-auth-action` pinned to a commit,
-- skip crates whose version is already on crates.io, so that it can be run again.
+1. In the repository settings create the environment `crates-io`, allow only the branch `main`, and require the
+   approval of the maintainers.
+2. For each crate, under Settings on crates.io, add a trusted publisher: owner `GekkGo`, repository `gekkzero`,
+   workflow `publish.yml`, environment `crates-io`. You must own the crate yourself, not through a team.
+
+For a release, run **Publish crates** on `main` with the full commit ID, first without `publish`. Then run it with
+`publish` and approve the environment. It skips versions that are already up, so it can be run again. It attests the
+packages that it uploaded.
 
 After it has worked once, turn on "Require trusted publishing for all new versions" for each crate. It then refuses
-tokens. A crate that is new in a later version needs a token for its first upload again.
+tokens. A crate that is new in a later version needs a token for its first upload again. Do not count on the workflow
+for yanking: that stays with the owners.
 
 ## 3. Check the upload
 
@@ -161,17 +188,36 @@ To get a DOI, switch the repository on in Zenodo's GitHub settings **before** th
 are created afterwards. It reads `CITATION.cff`. Do not add a `.zenodo.json`, because Zenodo would then ignore
 `CITATION.cff`. Try it on [sandbox.zenodo.org](https://sandbox.zenodo.org) first if you have not used it before.
 
+Use the attested source archive among these files, and keep GitHub's generated ones only as a convenience.
+
 1. Take the files that **Prepare release assets** built in step 1 and [verify them](../SECURITY.md#verifying-release-assets)
    with the commit that you published.
-2. Create the tag on that commit and push it. With a signing key use `-s` instead of `-a`:
+2. Sign the tag on that commit, check the signature, and only then push it:
 
    ```bash
-   git tag -a vVERSION -m "GekkZero VERSION" COMMIT
+   git tag -s vVERSION -m "GekkZero VERSION" COMMIT
+   git -c gpg.ssh.allowedSignersFile=.github/release-signers verify-tag vVERSION
    git push origin vVERSION
    ```
 
+   If signing or the check fails, do not create an unsigned tag instead; see [signing keys](#signing-keys). A pushed
+   release tag is never moved or deleted.
+
 3. Create the release from the tag with those files. Name the commit, the platform of the library and the security
    advisories that apply, and link the changelog.
+
+### Signing keys
+
+Each person who tags releases signs with their own SSH key, made on their own machine, protected by a passphrase or a
+hardware security key, and used for nothing else. Once:
+
+1. `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/KEY.pub`.
+2. Add the public key on GitHub under Settings, SSH and GPG keys, as a **signing key**.
+3. In a pull request, add one line to `.github/release-signers`: the email address of the tags, `namespaces="git"`,
+   and the public key.
+
+A lost key is replaced by a new one. A stolen key is removed from GitHub, and its line gets
+`valid-before="YYYYMMDD"` with the date of the theft, so that older tags still verify. Say so in a security advisory.
 
 ## 5. Cite it
 

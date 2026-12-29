@@ -49,6 +49,19 @@ Before sending a pull request, please keep these invariants intact:
    - All engine, spec, tooling, and binding code is dual-licensed **`Apache-2.0 OR MIT`** (no GPL/AGPL dependencies; checked by `deny.toml`).
    - OpenStreetMap/Overture road-graph packs (`.ggtile`, ODbL v1.0) must remain physically separate from proprietary sidecars (`.ggmag`, `.ggbump`, `.ggspoof`), joined only in RAM via S2 cell + quantized geometry hash.
 
+## Coding standards
+
+Contributions are expected to follow these. CI fails on the ones marked as checked.
+
+| Language | Style | Checked by CI |
+| --- | --- | --- |
+| Rust (nearly all of the code) | The [Rust Style Guide](https://doc.rust-lang.org/style-guide/) with default `rustfmt` settings, and the default [Clippy](https://doc.rust-lang.org/clippy/) lints as errors. An `#[allow]` stays next to the item it excuses | `cargo fmt --check`, `cargo clippy -D warnings` |
+| C and the C header | C11 that also compiles as C++11, without warnings under `-Wall -Wextra -Wpedantic`. Public names start with `gekkzero_`, `Gekkzero` or `GEKKZERO_`, as in the existing header | The header and sample are compiled with `-Werror` |
+| Python (tools in `bench/` and `scripts/`) | [PEP 8](https://peps.python.org/pep-0008/), following the style of the file you edit. Prefer the standard library | Their tests |
+| JavaScript (`demo/`) | The style of the existing files: two-space indents, semicolons, no framework, no build step, nothing loaded from another host | Not checked automatically |
+| Shell | `bash` with `set -euo pipefail` and quoted expansions | Not checked automatically |
+| Documentation | Plain English, short sentences, commands that can be copied and run. Label simulated and recorded results | Not checked automatically |
+
 ## Setup for full checks
 
 ```bash
@@ -75,6 +88,7 @@ cargo run --release -p gekkzero-cli -- bench --verify-determinism
 cargo build --release --target thumbv7em-none-eabihf -p gekkzero-core -p gekkzero-graph -p gekkzero-anti-spoof -p gekkzero-fusion -p gekkzero
 cargo test -p gekkzero --all-features
 python3 scripts/check_release.py
+python3 scripts/check_vendored.py
 cargo deny check  # when dependencies change
 ```
 
@@ -88,6 +102,14 @@ GEKKZERO_SEEDS=0..20000 cargo test --locked --release -p gekkzero-graphc -p gekk
 If you touch `crates/gekkzero-ffi/`, also run the commands of the CI step "C header and static library": they compile, link and run the C sample against `gekkzero.h`, as C11 and as C++11. If you touch `crates/gekkzero-wasm/` or the engine, `./demo/build.sh` rebuilds the browser demo.
 
 Every crate carries copies of the license files, because a published crate contains only its own folder. After changing one of them, run `python3 scripts/check_release.py --fix-licenses`. A new crate also needs a README of its own.
+
+## Debugging a release build
+
+The release profile strips symbols to keep the library small. To keep them, without changing any file:
+
+```bash
+CARGO_PROFILE_RELEASE_DEBUG=true CARGO_PROFILE_RELEASE_STRIP=none cargo build --release
+```
 
 ## Recording a Trace
 
@@ -105,6 +127,15 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Write `null` for a number you do not have, such as the vertical accuracy of a fix without one.
 - A trace contains exact positions and times. Start and stop recording away from home and work.
 
+## Tests of the demo and the tools
+
+```bash
+./demo/build.sh && node --test tests/web/*.test.js
+python3 -m unittest discover -s bench/urbannav   # also bench/gsdc, scripts and tools/coverage
+```
+
+[docs/TESTING.md](docs/TESTING.md) says what each suite covers and how statement coverage is measured.
+
 ## Submitting Changes
 
 1. Fork the repository and create a topic branch (`git checkout -b feat/your-topic`).
@@ -116,7 +147,7 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Include automated tests for major new features. For fixes, include a regression test and explain what failed before the change.
 - Pin actions to full upstream commit IDs. Verify the referenced release and retain the version in a comment. Review dependency changes and their advisories before merging.
 - Review CodeQL and dependency results for the release commit. Triage advisory findings even when CI allows the advisory job to fail. Use [private reporting](SECURITY.md) for sensitive findings.
-- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify all four files](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
+- Follow [docs/RELEASING.md](docs/RELEASING.md) to publish a version. For the release files, run **Prepare release assets** on reviewed `main`. Confirm the run SHA matches the intended release commit, and wait for both jobs to succeed. Extract the workflow artifact in a clean directory and [verify every file](SECURITY.md#verifying-release-assets). Attach those exact files to the release and include the commit, target platform, verification instructions and applicable public security advisory identifiers in its notes.
 
 ## Community Standards
 

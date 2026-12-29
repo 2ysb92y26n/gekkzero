@@ -90,7 +90,7 @@ drives in one city say little about other cities, phones or real attacks.
 Download into one folder per drive: the phone's IMU as `phone/phone_imu.csv`, the Xsens as
 `xsens/xsens_imu.csv`, the ground truth as `gt/gt.txt`, and the files of the GNSS folder into `gnss/`. The
 links are in the [dataset's README](https://github.com/IPNL-POLYU/UrbanNavDataset). Then, with Rust,
-Python 3 and NumPy:
+Python 3 and NumPy (`pip install -r bench/requirements.txt`):
 
 ```bash
 bench/urbannav/run.sh TUNNEL_DIR OUT_DIR

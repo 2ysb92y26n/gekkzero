@@ -8,6 +8,8 @@
 [![Read the docs](https://img.shields.io/badge/Read_the_docs-57606a?style=for-the-badge)](https://docs.rs/gekkzero/)
 [![Contribute](https://img.shields.io/badge/Contribute-57606a?style=for-the-badge)](#make-your-first-contribution)
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18914/badge)](https://www.bestpractices.dev/projects/18914)
+
 <a href="https://zero.gekkgo.com">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/drive-still.png">
@@ -625,7 +627,7 @@ On 30 recordings of Pixel phones (Google, 14.9 h), 22 pulls of 2 m/s added by so
 | Input | Units & Frame | Notes |
 | --- | --- | --- |
 | **IMU** *(required)* | m/s² incl. gravity, rad/s, phone frame | `+9.8` on the axis pointing up at rest (iOS: opposite sign, in g). A gap above `0.5 s` is bridged with growing uncertainty. |
-| **GNSS fix** *(required)* | degrees, **ellipsoid** height in m, ENU m/s, 1σ accuracies | A missing accuracy counts as `50 m` or `2 m/s`. Send the velocity if the receiver has one: several checks need it. |
+| **GNSS fix** *(required)* | degrees, **ellipsoid** height in m, ENU m/s, 1σ accuracies | A missing position accuracy counts as `50 m`. A missing speed accuracy counts as `0.2` times the position accuracy, at least `0.5 m/s`, or as `2 m/s` if both are missing. Send the velocity if the receiver has one: several checks need it. |
 | Barometer | **Pa** (Android: hPa, iOS: kPa), °C, % | Outside air, never the phone's temperature. Values outside `30,000–120,000 Pa` are refused. |
 | Raw GNSS summary | see [`gekkzero.h`](crates/gekkzero-ffi/include/gekkzero.h) | One per band and epoch, pushed before the fix. The host computes the $`C/N_0`$ residuals, the RAIM statistic and the solution separation. |
 | Vehicle speed | m/s, negative in reverse | Limits the drift in tunnels. |
@@ -639,7 +641,7 @@ On 30 recordings of Pixel phones (Google, 14.9 h), 22 pulls of 2 m/s added by so
 ### Implementation notes
 - **`gekkzero-ffi` unwind policy:** Workspace `[profile.release]` uses `panic = "abort"`. Host callers requiring `catch_unwind` containment must compile `gekkzero-ffi` with `panic = "unwind"`.
 - **`.ggtile` content digest:** `gekkzero-graphc` writes a BLAKE3 digest (`digest_algo = 1`) over the header metadata and length-framed sections. `TileHeaderV2::verify_digest` checks it and still checks legacy FNV1a-256 archives (`digest_algo = 0`). The digest is unkeyed and stored in the archive, so it detects corruption, and detects tampering only when compared with a digest from a trusted source.
-- **Roadmap vs. shipped:** The workspace has the engine with C ABI v2, `.ggtile` v2, `GraphMatcher` in the Rust `GekkZeroEngine`, and converters for UrbanNav and GSDC drives. Planned next: exposing map matching on C ABI/WASM, OSM/Overture full-city compiler, a loader for TEXBAT and RTK `gekkzero-dubai-bench`, UniFFI Swift/Kotlin packages, optional off-RT `full-fgo` banded-Cholesky smoother, and `rclrs` ROS 2 / MAVLink (`#232`/`#331`) adapters.
+- **Roadmap vs. shipped** (see the [roadmap](docs/ROADMAP.md)): The workspace has the engine with C ABI v2, `.ggtile` v2, `GraphMatcher` in the Rust `GekkZeroEngine`, and converters for UrbanNav and GSDC drives. Planned next: exposing map matching on C ABI/WASM, OSM/Overture full-city compiler, a loader for TEXBAT and RTK `gekkzero-dubai-bench`, UniFFI Swift/Kotlin packages, optional off-RT `full-fgo` banded-Cholesky smoother, and `rclrs` ROS 2 / MAVLink (`#232`/`#331`) adapters.
 
 ### Build and verify
 
@@ -724,6 +726,7 @@ erDiagram
 - The road matcher is wired into the Rust engine (`update_map_match_*` / `apply_map_match_*`); C ABI/WASM bindings and a full-city OSM compiler are not built yet.
 - On a single-antenna phone, detection of a well-matched false signal cannot be guaranteed.
 - Not certified for safety-of-life use.
+- Planned work and what is out of scope: [roadmap](docs/ROADMAP.md). How decisions are made: [governance](GOVERNANCE.md).
 
 ## Contributing
 
