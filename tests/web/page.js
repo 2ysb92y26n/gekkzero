@@ -101,8 +101,10 @@ async function openPage(options = {}) {
   }
   load("app.js");
 
-  // Wait for boot() to finish or to report why it could not.
-  for (let i = 0; i < 2000 && byId("controls").disabled !== false && byId("rState").textContent !== "Unavailable"; i++) {
+  // Wait for boot() to finish or to report why it could not. WebAssembly compiles on another thread, so the limit is a
+  // time, not a number of turns: a busy machine needs many more turns.
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline && byId("controls").disabled !== false && byId("rState").textContent !== "Unavailable") {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
