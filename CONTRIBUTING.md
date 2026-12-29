@@ -88,6 +88,7 @@ cargo run --release -p gekkzero-cli -- bench --verify-determinism
 cargo build --release --target thumbv7em-none-eabihf -p gekkzero-core -p gekkzero-graph -p gekkzero-anti-spoof -p gekkzero-fusion -p gekkzero
 cargo test -p gekkzero --all-features
 python3 scripts/check_release.py
+python3 scripts/check_vendored.py
 cargo deny check  # when dependencies change
 ```
 
@@ -125,6 +126,15 @@ cargo run --release -p gekkzero-cli -- replay drive.mcap         # when and why 
 - Pressure is in Pa. Android reports hPa, iOS kPa.
 - Write `null` for a number you do not have, such as the vertical accuracy of a fix without one.
 - A trace contains exact positions and times. Start and stop recording away from home and work.
+
+## Tests of the demo and the tools
+
+```bash
+./demo/build.sh && node --test tests/web/*.test.js
+python3 -m unittest discover -s bench/urbannav   # also bench/gsdc, scripts and tools/coverage
+```
+
+[docs/TESTING.md](docs/TESTING.md) says what each suite covers and how statement coverage is measured.
 
 ## Submitting Changes
 

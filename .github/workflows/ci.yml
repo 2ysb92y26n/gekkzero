@@ -98,6 +98,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: python3 scripts/check_release.py
+      - name: Copied third-party files
+        run: |
+          python3 scripts/check_vendored.py
+          python3 -m unittest discover -s scripts -p "test_check_vendored.py"
       - run: cargo package --locked --workspace --exclude gekkzero-wasm
       - run: python3 scripts/check_release.py --packages
 
@@ -119,6 +123,9 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           command: check ${{ matrix.checks }}
+      - name: Advisories for copied JavaScript
+        if: matrix.checks == 'advisories'
+        run: python3 scripts/check_vendored.py --advisories
 
   dependency-review:
     if: github.event_name == 'pull_request'

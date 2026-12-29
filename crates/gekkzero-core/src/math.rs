@@ -750,4 +750,21 @@ mod tests {
         assert!(wrap_pi(1e300).abs() <= pi);
         assert!(wrap_pi(f64::INFINITY).is_nan());
     }
+
+    /// The matrix exponential and the quaternion exponential are two routes to the same rotation,
+    /// on both sides of the small-angle cutover.
+    #[test]
+    fn so3_exponential_agrees_with_the_quaternion_exponential() {
+        for scale in [0.0, 1e-9, 1e-3, 1.0, 3.0] {
+            let phi = Vec3::new(0.3 * scale, -0.5 * scale, 0.8 * scale);
+            let by_matrix = Mat3::exp_so3(phi);
+            let by_quaternion = Quat::exp(phi).to_mat3();
+            for r in 0..3 {
+                for c in 0..3 {
+                    let difference = (by_matrix.0[r][c] - by_quaternion.0[r][c]).abs();
+                    assert!(difference < 1e-12, "scale {scale}: {difference}");
+                }
+            }
+        }
+    }
 }
