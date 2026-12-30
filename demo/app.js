@@ -405,6 +405,7 @@
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => selectTab(tab));
     tab.addEventListener("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const n = tabs.length;
       const next = {
         ArrowRight: tabs[(i + 1) % n],
