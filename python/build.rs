@@ -5,7 +5,9 @@ use std::{env, fs, path::Path};
 fn main() {
     let lock = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.lock");
     println!("cargo::rerun-if-changed={}", lock.display());
-    let text = fs::read_to_string(&lock).expect("Cargo.lock next to Cargo.toml");
+    // Git on Windows may have written it with \r\n.
+    let text =
+        (fs::read_to_string(&lock).expect("Cargo.lock next to Cargo.toml")).replace('\r', "");
     let version = text
         .split("[[package]]")
         .find(|package| package.contains("name = \"gekkzero-core\"\n"))
