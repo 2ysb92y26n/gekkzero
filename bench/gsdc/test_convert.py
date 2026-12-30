@@ -150,6 +150,19 @@ class Conversion(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inconsistent"):
             convert.wls(rows[:2])
 
+    def test_wls_requires_consistent_positive_utc_and_valid_ecef(self):
+        rows = list(convert.rows(FIXTURE / "device_gnss.csv"))[:2]
+        self.assertEqual(convert.wls(rows)["utc_ns"], 1700000000000000000)
+
+        with self.assertRaisesRegex(ValueError, "UTC"):
+            convert.wls([rows[0], dict(rows[1], utcTimeMillis="1700000000001")])
+        with self.assertRaisesRegex(ValueError, "UTC"):
+            convert.wls([dict(row, utcTimeMillis="0") for row in rows])
+
+        origin = {f"WlsPosition{axis}EcefMeters": "0" for axis in "XYZ"}
+        with self.assertRaisesRegex(ValueError, "ECEF"):
+            convert.wls([dict(row, **origin) for row in rows])
+
     def test_calibrated_data_and_missing_fix(self):
         with tempfile.TemporaryDirectory() as work:
             drive = Path(work)
